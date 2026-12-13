@@ -1,0 +1,50 @@
+{
+  "name": "@plylang/css",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "files": [
+    "dist",
+    "foreign"
+  ],
+  "scripts": {
+    "build": "plylang build --exports",
+    "test": "plylang test",
+    "doc": "plylang docs --out README.md"
+  },
+  "ply": {
+    "source": "src",
+    "foreign": "foreign",
+    "out": "dist",
+    "entry": "Css",
+    "language": 2
+  },
+  "dependencies": {
+    "@plylang/prelude": "2.0.0",
+    "@plylang/strings": "1.0.0"
+  },
+  "devDependencies": {
+    "@plylang/plylang": "^2.0.6"
+  },
+  "exports": {
+    ".": {
+      "ply": "./dist/Css.d.ply",
+      "import": "./dist/Css.js"
+    },
+    "./Sheet": {
+      "ply": "./dist/Sheet.d.ply",
+      "import": "./dist/Sheet.js"
+    }
+  },
+  "description": "Typed scoped CSS-in-Ply with atomic rule extraction",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/algosail/ply-css.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

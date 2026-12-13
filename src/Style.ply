@@ -1,0 +1,296 @@
+'' Typed CSS property, pseudo-class, media query, and layout combinators over composable Style values.
+
+(
+  StyleItem, Prop, Hover, Focus, FocusVisible, Disabled, FirstChild, LastChild,
+  Descendant, Child, Media, HasAttr, Style, emptyStyle,
+  declare, customProp, colorCustomProp, lengthCustomProp,
+  flexRow, flexColumn, flexWrap, flexNowrap,
+  block, inlineBlock, inlineFlex, grid, hidden, borderBox,
+  flex, gridTemplateColumns, gridColumn, gridArea,
+  alignItems, justifyContent,
+  gap, rowGap, columnGap,
+  padding, paddingX, paddingY, paddingYX, paddingTop, paddingRight, paddingBottom, paddingLeft,
+  margin, marginX, marginY, marginYX, marginTop, marginRight, marginBottom, marginLeft,
+  color, background, backgroundNone, fontInherit, fontFamily, fontSize, fontWeight, letterSpacing, borderRadius,
+  border, borderTop, borderRight, borderBottom, borderLeft, borderNone,
+  outlineNone, listNone, boxShadow,
+  textDecoration, textLeft, textCenter, textRight, uppercase, tabularNums,
+  opacity, lineHeight, zIndex, cursor,
+  width, maxWidth, minWidth, height, maxHeight, minHeight,
+  relative, absolute, fixed, sticky, top, right, bottom, left,
+  overflowAuto, overflowHidden, overflowXAuto, overflowWrap, whiteSpace, textWrap,
+  hover, focus, focusVisible, disabled, firstChild, lastChild, descendant, child, media, hasAttr
+) @
+
+"@plylang/prelude" ( append, show, concat ) ~
+"Value" (
+  lengthText, colorText, borderStyleText, alignText, justifyText, decorationText, cursorText, varName,
+  Length, Color, Align, Justify, Decoration, Cursor, BorderStyle
+) ~
+
+'' AST node for a CSS declaration, pseudo-class block, nested selector, media query, or attribute block.
+.StyleItem (
+  Prop .name Str .value Str
+  | Hover ( Array StyleItem )
+  | Focus ( Array StyleItem )
+  | FocusVisible ( Array StyleItem )
+  | Disabled ( Array StyleItem )
+  | FirstChild ( Array StyleItem )
+  | LastChild ( Array StyleItem )
+  | Descendant .selector Str .body ( Array StyleItem )
+  | Child .selector Str .body ( Array StyleItem )
+  | Media .query Str .body ( Array StyleItem )
+  | HasAttr .name Str .body ( Array StyleItem )
+) ;
+
+'' Ordered list of CSS style items composing a rule body.
+.Style ( ( Array StyleItem ) ) -
+
+'' Returns an empty style with no declarations.
+.emptyStyle ( -- Style ) [ <> ] ::
+
+'' Adds a raw CSS property declaration (name under value).
+.declare ( Style Str Str -- Style ) [ Prop append ] ::
+
+'' Adds a CSS custom property (--name: value). Adds -- prefix if absent.
+.customProp ( Style Str Str -- Style ) [ [ varName ] dip declare ] ::
+'' Adds a CSS custom property with a Color value.
+.colorCustomProp ( Style Str Color -- Style ) [ colorText customProp ] ::
+'' Adds a CSS custom property with a Length value.
+.lengthCustomProp ( Style Str Length -- Style ) [ lengthText customProp ] ::
+
+'' Sets display: flex and flex-direction: row.
+.flexRow ( Style -- Style ) [ "display" "flex" declare "flex-direction" "row" declare ] ::
+'' Sets display: flex and flex-direction: column.
+.flexColumn ( Style -- Style ) [ "display" "flex" declare "flex-direction" "column" declare ] ::
+'' Sets flex-wrap: wrap.
+.flexWrap ( Style -- Style ) [ "flex-wrap" "wrap" declare ] ::
+'' Sets flex-wrap: nowrap.
+.flexNowrap ( Style -- Style ) [ "flex-wrap" "nowrap" declare ] ::
+
+'' Sets display: block.
+.block ( Style -- Style ) [ "display" "block" declare ] ::
+'' Sets display: inline-block.
+.inlineBlock ( Style -- Style ) [ "display" "inline-block" declare ] ::
+'' Sets display: inline-flex.
+.inlineFlex ( Style -- Style ) [ "display" "inline-flex" declare ] ::
+'' Sets display: grid.
+.grid ( Style -- Style ) [ "display" "grid" declare ] ::
+'' Sets display: none.
+.hidden ( Style -- Style ) [ "display" "none" declare ] ::
+'' Sets box-sizing: border-box.
+.borderBox ( Style -- Style ) [ "box-sizing" "border-box" declare ] ::
+
+'' Sets the CSS flex shorthand property.
+.flex ( Style Str -- Style ) [ "flex" swap declare ] ::
+'' Sets grid-template-columns.
+.gridTemplateColumns ( Style Str -- Style ) [ "grid-template-columns" swap declare ] ::
+'' Sets grid-column.
+.gridColumn ( Style Str -- Style ) [ "grid-column" swap declare ] ::
+'' Sets grid-area.
+.gridArea ( Style Str -- Style ) [ "grid-area" swap declare ] ::
+
+'' Sets align-items.
+.alignItems ( Style Align -- Style ) [ alignText "align-items" swap declare ] ::
+'' Sets justify-content.
+.justifyContent ( Style Justify -- Style ) [ justifyText "justify-content" swap declare ] ::
+
+.lengthDecl ( Style Length Str -- Style ) [ [ lengthText ] dip swap declare ] ::
+
+'' Sets gap.
+.gap ( Style Length -- Style ) [ "gap" lengthDecl ] ::
+'' Sets row-gap.
+.rowGap ( Style Length -- Style ) [ "row-gap" lengthDecl ] ::
+'' Sets column-gap.
+.columnGap ( Style Length -- Style ) [ "column-gap" lengthDecl ] ::
+'' Sets padding on all four sides.
+.padding ( Style Length -- Style ) [ "padding" lengthDecl ] ::
+
+'' Sets padding-left and padding-right to the same length.
+.paddingX ( Style Length -- Style ) [
+  dup [ "padding-left" lengthDecl ] dip "padding-right" lengthDecl
+] ::
+
+'' Sets padding-top and padding-bottom to the same length.
+.paddingY ( Style Length -- Style ) [
+  dup [ "padding-top" lengthDecl ] dip "padding-bottom" lengthDecl
+] ::
+
+.pairLen ( Length Length -- Str ) [
+  [ lengthText ] bia swap " " rot concat concat
+] ::
+
+'' Sets padding shorthand: vertical (Y) first, then horizontal (X).
+.paddingYX ( Style Length Length -- Style ) [
+  pairLen "padding" swap declare
+] ::
+
+'' Sets padding-top.
+.paddingTop ( Style Length -- Style ) [ "padding-top" lengthDecl ] ::
+'' Sets padding-right.
+.paddingRight ( Style Length -- Style ) [ "padding-right" lengthDecl ] ::
+'' Sets padding-bottom.
+.paddingBottom ( Style Length -- Style ) [ "padding-bottom" lengthDecl ] ::
+'' Sets padding-left.
+.paddingLeft ( Style Length -- Style ) [ "padding-left" lengthDecl ] ::
+
+'' Sets margin on all four sides.
+.margin ( Style Length -- Style ) [ "margin" lengthDecl ] ::
+'' Sets margin-left and margin-right to the same length.
+.marginX ( Style Length -- Style ) [
+  dup [ "margin-left" lengthDecl ] dip "margin-right" lengthDecl
+] ::
+'' Sets margin-top and margin-bottom to the same length.
+.marginY ( Style Length -- Style ) [
+  dup [ "margin-top" lengthDecl ] dip "margin-bottom" lengthDecl
+] ::
+
+'' Sets margin shorthand: vertical (Y) first, then horizontal (X).
+.marginYX ( Style Length Length -- Style ) [
+  pairLen "margin" swap declare
+] ::
+
+'' Sets margin-top.
+.marginTop ( Style Length -- Style ) [ "margin-top" lengthDecl ] ::
+'' Sets margin-right.
+.marginRight ( Style Length -- Style ) [ "margin-right" lengthDecl ] ::
+'' Sets margin-bottom.
+.marginBottom ( Style Length -- Style ) [ "margin-bottom" lengthDecl ] ::
+'' Sets margin-left.
+.marginLeft ( Style Length -- Style ) [ "margin-left" lengthDecl ] ::
+
+'' Sets the foreground text color.
+.color ( Style Color -- Style ) [ colorText "color" swap declare ] ::
+'' Sets the background color.
+.background ( Style Color -- Style ) [ colorText "background" swap declare ] ::
+'' Sets background: none.
+.backgroundNone ( Style -- Style ) [ "background" "none" declare ] ::
+
+'' Sets font: inherit.
+.fontInherit ( Style -- Style ) [ "font" "inherit" declare ] ::
+'' Sets font-family.
+.fontFamily ( Style Str -- Style ) [ "font-family" swap declare ] ::
+'' Sets font-size.
+.fontSize ( Style Length -- Style ) [ "font-size" lengthDecl ] ::
+'' Sets numeric font-weight.
+.fontWeight ( Style Num -- Style ) [ show "font-weight" swap declare ] ::
+'' Sets letter-spacing.
+.letterSpacing ( Style Length -- Style ) [ "letter-spacing" lengthDecl ] ::
+'' Sets border-radius.
+.borderRadius ( Style Length -- Style ) [ lengthText "border-radius" swap declare ] ::
+
+.joinSpace ( Str Str -- Str ) [ swap " " rot concat concat ] ::
+
+.borderValue ( Length BorderStyle Color -- Str ) [
+  [ lengthText ] dip2 [ borderStyleText ] dip colorText joinSpace joinSpace
+] ::
+
+'' Sets border (width, style, color) on all four sides.
+.border ( Style Length BorderStyle Color -- Style ) [ borderValue "border" swap declare ] ::
+'' Sets border-top (width, style, color).
+.borderTop ( Style Length BorderStyle Color -- Style ) [ borderValue "border-top" swap declare ] ::
+'' Sets border-right (width, style, color).
+.borderRight ( Style Length BorderStyle Color -- Style ) [ borderValue "border-right" swap declare ] ::
+'' Sets border-bottom (width, style, color).
+.borderBottom ( Style Length BorderStyle Color -- Style ) [ borderValue "border-bottom" swap declare ] ::
+'' Sets border-left (width, style, color).
+.borderLeft ( Style Length BorderStyle Color -- Style ) [ borderValue "border-left" swap declare ] ::
+'' Sets border: 0.
+.borderNone ( Style -- Style ) [ "border" "0" declare ] ::
+
+'' Sets outline: none.
+.outlineNone ( Style -- Style ) [ "outline" "none" declare ] ::
+'' Sets list-style: none.
+.listNone ( Style -- Style ) [ "list-style" "none" declare ] ::
+'' Sets box-shadow.
+.boxShadow ( Style Str -- Style ) [ "box-shadow" swap declare ] ::
+
+'' Sets text-decoration.
+.textDecoration ( Style Decoration -- Style ) [ decorationText "text-decoration" swap declare ] ::
+'' Sets text-align: left.
+.textLeft ( Style -- Style ) [ "text-align" "left" declare ] ::
+'' Sets text-align: center.
+.textCenter ( Style -- Style ) [ "text-align" "center" declare ] ::
+'' Sets text-align: right.
+.textRight ( Style -- Style ) [ "text-align" "right" declare ] ::
+'' Sets text-transform: uppercase.
+.uppercase ( Style -- Style ) [ "text-transform" "uppercase" declare ] ::
+'' Sets font-variant-numeric: tabular-nums.
+.tabularNums ( Style -- Style ) [ "font-variant-numeric" "tabular-nums" declare ] ::
+
+'' Sets opacity.
+.opacity ( Style Num -- Style ) [ show "opacity" swap declare ] ::
+'' Sets unitless line-height.
+.lineHeight ( Style Num -- Style ) [ show "line-height" swap declare ] ::
+'' Sets z-index.
+.zIndex ( Style Num -- Style ) [ show "z-index" swap declare ] ::
+'' Sets cursor.
+.cursor ( Style Cursor -- Style ) [ cursorText "cursor" swap declare ] ::
+
+'' Sets width.
+.width ( Style Length -- Style ) [ "width" lengthDecl ] ::
+'' Sets max-width.
+.maxWidth ( Style Length -- Style ) [ "max-width" lengthDecl ] ::
+'' Sets min-width.
+.minWidth ( Style Length -- Style ) [ "min-width" lengthDecl ] ::
+'' Sets height.
+.height ( Style Length -- Style ) [ "height" lengthDecl ] ::
+'' Sets max-height.
+.maxHeight ( Style Length -- Style ) [ "max-height" lengthDecl ] ::
+'' Sets min-height.
+.minHeight ( Style Length -- Style ) [ "min-height" lengthDecl ] ::
+
+'' Sets position: relative.
+.relative ( Style -- Style ) [ "position" "relative" declare ] ::
+'' Sets position: absolute.
+.absolute ( Style -- Style ) [ "position" "absolute" declare ] ::
+'' Sets position: fixed.
+.fixed ( Style -- Style ) [ "position" "fixed" declare ] ::
+'' Sets position: sticky.
+.sticky ( Style -- Style ) [ "position" "sticky" declare ] ::
+'' Sets top offset.
+.top ( Style Length -- Style ) [ "top" lengthDecl ] ::
+'' Sets right offset.
+.right ( Style Length -- Style ) [ "right" lengthDecl ] ::
+'' Sets bottom offset.
+.bottom ( Style Length -- Style ) [ "bottom" lengthDecl ] ::
+'' Sets left offset.
+.left ( Style Length -- Style ) [ "left" lengthDecl ] ::
+
+'' Sets overflow: auto.
+.overflowAuto ( Style -- Style ) [ "overflow" "auto" declare ] ::
+'' Sets overflow: hidden.
+.overflowHidden ( Style -- Style ) [ "overflow" "hidden" declare ] ::
+'' Sets overflow-x: auto.
+.overflowXAuto ( Style -- Style ) [ "overflow-x" "auto" declare ] ::
+'' Sets overflow-wrap.
+.overflowWrap ( Style Str -- Style ) [ "overflow-wrap" swap declare ] ::
+'' Sets white-space.
+.whiteSpace ( Style Str -- Style ) [ "white-space" swap declare ] ::
+'' Sets text-wrap.
+.textWrap ( Style Str -- Style ) [ "text-wrap" swap declare ] ::
+
+'' Nested :hover pseudo-class style block.
+.hover ( Style ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call Hover append ] ::
+'' Nested :focus pseudo-class style block.
+.focus ( Style ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call Focus append ] ::
+'' Nested :focus-visible pseudo-class style block.
+.focusVisible ( Style ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call FocusVisible append ] ::
+'' Nested :disabled pseudo-class style block.
+.disabled ( Style ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call Disabled append ] ::
+'' Nested :first-child pseudo-class style block.
+.firstChild ( Style ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call FirstChild append ] ::
+'' Nested :last-child pseudo-class style block.
+.lastChild ( Style ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call LastChild append ] ::
+
+'' Nested descendant selector (A B).
+.descendant ( Style Str ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call Descendant append ] ::
+
+'' Nested direct child selector (A > B).
+.child ( Style Str ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call Child append ] ::
+
+'' Nested @media query block.
+.media ( Style Str ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call Media append ] ::
+
+'' Nested attribute state selector ([name]).
+.hasAttr ( Style Str ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call HasAttr append ] ::
