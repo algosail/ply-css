@@ -9,7 +9,7 @@
 "@plylang/strings" ( split, contains ) ~
 "Style" (
   StyleItem, Prop, Hover, Focus, FocusVisible, Disabled, FirstChild, LastChild,
-  Descendant, Child, Media, HasAttr, Style, emptyStyle
+  Before, After, Descendant, Child, Media, HasAttr, Style, emptyStyle
 ) ~
 
 .hashStr ( Str -- Str ) **
@@ -93,6 +93,8 @@
   _ Disabled -> over selector>> ":disabled" concat swap Disabled>> renderAt appendRule,
   _ FirstChild -> over selector>> ":first-child" concat swap FirstChild>> renderAt appendRule,
   _ LastChild -> over selector>> ":last-child" concat swap LastChild>> renderAt appendRule,
+  _ Before -> over selector>> "::before" concat swap Before>> renderAt appendRule,
+  _ After -> over selector>> "::after" concat swap After>> renderAt appendRule,
   _ Descendant -> over selector>> " " concat swap Descendant>> [ concat ] dip renderAt appendRule,
   _ Child -> over selector>> " > " concat swap Child>> [ concat ] dip renderAt appendRule,
   _ Media -> over selector>> swap Media>> [ swap ] dip renderAt swap atMedia appendRule,

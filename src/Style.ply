@@ -2,24 +2,27 @@
 
 (
   StyleItem, Prop, Hover, Focus, FocusVisible, Disabled, FirstChild, LastChild,
-  Descendant, Child, Media, HasAttr, Style, emptyStyle,
+  Before, After, Descendant, Child, Media, HasAttr, Style, emptyStyle,
   declare, customProp, colorCustomProp, lengthCustomProp,
   flexRow, flexColumn, flexWrap, flexNowrap,
-  block, inlineBlock, inlineFlex, grid, hidden, borderBox,
-  flex, gridTemplateColumns, gridColumn, gridArea,
-  alignItems, justifyContent,
+  block, inlineBlock, inlineFlex, grid, displayContents, hidden, borderBox,
+  flex, flexGrow, flexShrink, gridTemplateColumns, gridTemplateRows, gridColumn, gridRow, gridArea,
+  alignItems, alignSelf, justifyContent, justifySelf,
   gap, rowGap, columnGap,
   padding, paddingX, paddingY, paddingYX, paddingTop, paddingRight, paddingBottom, paddingLeft,
   margin, marginX, marginY, marginYX, marginTop, marginRight, marginBottom, marginLeft,
-  color, background, backgroundNone, fontInherit, fontFamily, fontSize, fontWeight, letterSpacing, borderRadius,
+  color, background, backgroundNone,
+  fontInherit, fontFamily, fontSize, fontWeight, italic, fontNormal, letterSpacing, borderRadius,
   border, borderTop, borderRight, borderBottom, borderLeft, borderNone,
-  outlineNone, listNone, boxShadow,
-  textDecoration, textLeft, textCenter, textRight, uppercase, tabularNums,
-  opacity, lineHeight, zIndex, cursor,
+  borderColor, borderTopColor, borderBottomColor,
+  outline, outlineOffset, outlineNone, listNone, boxShadow,
+  textDecoration, textUnderlineOffset, textLeft, textCenter, textRight, uppercase, tabularNums,
+  opacity, lineHeight, lineHeightLength, zIndex, cursor, transition,
+  pointerEventsNone, userSelectNone, appearanceNone, resizeVertical, content,
   width, maxWidth, minWidth, height, maxHeight, minHeight,
-  relative, absolute, fixed, sticky, top, right, bottom, left,
-  overflowAuto, overflowHidden, overflowXAuto, overflowWrap, whiteSpace, textWrap,
-  hover, focus, focusVisible, disabled, firstChild, lastChild, descendant, child, media, hasAttr
+  positionStatic, relative, absolute, fixed, sticky, inset, top, right, bottom, left,
+  overflowAuto, overflowHidden, overflowXAuto, overflowXClip, overflowWrap, whiteSpace, textWrap,
+  hover, focus, focusVisible, disabled, firstChild, lastChild, before, after, descendant, child, media, hasAttr
 ) @
 
 "@plylang/prelude" ( append, show, concat ) ~
@@ -37,6 +40,8 @@
   | Disabled ( Array StyleItem )
   | FirstChild ( Array StyleItem )
   | LastChild ( Array StyleItem )
+  | Before ( Array StyleItem )
+  | After ( Array StyleItem )
   | Descendant .selector Str .body ( Array StyleItem )
   | Child .selector Str .body ( Array StyleItem )
   | Media .query Str .body ( Array StyleItem )
@@ -76,6 +81,8 @@
 .inlineFlex ( Style -- Style ) [ "display" "inline-flex" declare ] ::
 '' Sets display: grid.
 .grid ( Style -- Style ) [ "display" "grid" declare ] ::
+'' Sets display: contents.
+.displayContents ( Style -- Style ) [ "display" "contents" declare ] ::
 '' Sets display: none.
 .hidden ( Style -- Style ) [ "display" "none" declare ] ::
 '' Sets box-sizing: border-box.
@@ -83,17 +90,29 @@
 
 '' Sets the CSS flex shorthand property.
 .flex ( Style Str -- Style ) [ "flex" swap declare ] ::
+'' Sets flex-grow.
+.flexGrow ( Style Num -- Style ) [ show "flex-grow" swap declare ] ::
+'' Sets flex-shrink.
+.flexShrink ( Style Num -- Style ) [ show "flex-shrink" swap declare ] ::
 '' Sets grid-template-columns.
 .gridTemplateColumns ( Style Str -- Style ) [ "grid-template-columns" swap declare ] ::
+'' Sets grid-template-rows.
+.gridTemplateRows ( Style Str -- Style ) [ "grid-template-rows" swap declare ] ::
 '' Sets grid-column.
 .gridColumn ( Style Str -- Style ) [ "grid-column" swap declare ] ::
+'' Sets grid-row.
+.gridRow ( Style Str -- Style ) [ "grid-row" swap declare ] ::
 '' Sets grid-area.
 .gridArea ( Style Str -- Style ) [ "grid-area" swap declare ] ::
 
 '' Sets align-items.
 .alignItems ( Style Align -- Style ) [ alignText "align-items" swap declare ] ::
+'' Sets align-self.
+.alignSelf ( Style Align -- Style ) [ alignText "align-self" swap declare ] ::
 '' Sets justify-content.
 .justifyContent ( Style Justify -- Style ) [ justifyText "justify-content" swap declare ] ::
+'' Sets justify-self.
+.justifySelf ( Style Justify -- Style ) [ justifyText "justify-self" swap declare ] ::
 
 .lengthDecl ( Style Length Str -- Style ) [ [ lengthText ] dip swap declare ] ::
 
@@ -174,6 +193,10 @@
 .fontSize ( Style Length -- Style ) [ "font-size" lengthDecl ] ::
 '' Sets numeric font-weight.
 .fontWeight ( Style Num -- Style ) [ show "font-weight" swap declare ] ::
+'' Sets font-style: italic.
+.italic ( Style -- Style ) [ "font-style" "italic" declare ] ::
+'' Sets font-style: normal.
+.fontNormal ( Style -- Style ) [ "font-style" "normal" declare ] ::
 '' Sets letter-spacing.
 .letterSpacing ( Style Length -- Style ) [ "letter-spacing" lengthDecl ] ::
 '' Sets border-radius.
@@ -197,7 +220,17 @@
 .borderLeft ( Style Length BorderStyle Color -- Style ) [ borderValue "border-left" swap declare ] ::
 '' Sets border: 0.
 .borderNone ( Style -- Style ) [ "border" "0" declare ] ::
+'' Sets border-color.
+.borderColor ( Style Color -- Style ) [ colorText "border-color" swap declare ] ::
+'' Sets border-top-color.
+.borderTopColor ( Style Color -- Style ) [ colorText "border-top-color" swap declare ] ::
+'' Sets border-bottom-color.
+.borderBottomColor ( Style Color -- Style ) [ colorText "border-bottom-color" swap declare ] ::
 
+'' Sets outline (width, style, color).
+.outline ( Style Length BorderStyle Color -- Style ) [ borderValue "outline" swap declare ] ::
+'' Sets outline-offset.
+.outlineOffset ( Style Length -- Style ) [ "outline-offset" lengthDecl ] ::
 '' Sets outline: none.
 .outlineNone ( Style -- Style ) [ "outline" "none" declare ] ::
 '' Sets list-style: none.
@@ -207,6 +240,8 @@
 
 '' Sets text-decoration.
 .textDecoration ( Style Decoration -- Style ) [ decorationText "text-decoration" swap declare ] ::
+'' Sets text-underline-offset.
+.textUnderlineOffset ( Style Length -- Style ) [ "text-underline-offset" lengthDecl ] ::
 '' Sets text-align: left.
 .textLeft ( Style -- Style ) [ "text-align" "left" declare ] ::
 '' Sets text-align: center.
@@ -222,10 +257,24 @@
 .opacity ( Style Num -- Style ) [ show "opacity" swap declare ] ::
 '' Sets unitless line-height.
 .lineHeight ( Style Num -- Style ) [ show "line-height" swap declare ] ::
+'' Sets line-height as a Length (e.g. 24 px lineHeightLength).
+.lineHeightLength ( Style Length -- Style ) [ "line-height" lengthDecl ] ::
 '' Sets z-index.
 .zIndex ( Style Num -- Style ) [ show "z-index" swap declare ] ::
 '' Sets cursor.
 .cursor ( Style Cursor -- Style ) [ cursorText "cursor" swap declare ] ::
+'' Sets CSS transition.
+.transition ( Style Str -- Style ) [ "transition" swap declare ] ::
+'' Sets pointer-events: none.
+.pointerEventsNone ( Style -- Style ) [ "pointer-events" "none" declare ] ::
+'' Sets user-select: none.
+.userSelectNone ( Style -- Style ) [ "user-select" "none" declare ] ::
+'' Sets appearance: none.
+.appearanceNone ( Style -- Style ) [ "appearance" "none" declare ] ::
+'' Sets resize: vertical.
+.resizeVertical ( Style -- Style ) [ "resize" "vertical" declare ] ::
+'' Sets CSS content property (for ::before / ::after pseudo-elements).
+.content ( Style Str -- Style ) [ "content" swap declare ] ::
 
 '' Sets width.
 .width ( Style Length -- Style ) [ "width" lengthDecl ] ::
@@ -240,6 +289,8 @@
 '' Sets min-height.
 .minHeight ( Style Length -- Style ) [ "min-height" lengthDecl ] ::
 
+'' Sets position: static.
+.positionStatic ( Style -- Style ) [ "position" "static" declare ] ::
 '' Sets position: relative.
 .relative ( Style -- Style ) [ "position" "relative" declare ] ::
 '' Sets position: absolute.
@@ -248,6 +299,8 @@
 .fixed ( Style -- Style ) [ "position" "fixed" declare ] ::
 '' Sets position: sticky.
 .sticky ( Style -- Style ) [ "position" "sticky" declare ] ::
+'' Sets inset on all four edges.
+.inset ( Style Length -- Style ) [ "inset" lengthDecl ] ::
 '' Sets top offset.
 .top ( Style Length -- Style ) [ "top" lengthDecl ] ::
 '' Sets right offset.
@@ -263,6 +316,8 @@
 .overflowHidden ( Style -- Style ) [ "overflow" "hidden" declare ] ::
 '' Sets overflow-x: auto.
 .overflowXAuto ( Style -- Style ) [ "overflow-x" "auto" declare ] ::
+'' Sets overflow-x: clip.
+.overflowXClip ( Style -- Style ) [ "overflow-x" "clip" declare ] ::
 '' Sets overflow-wrap.
 .overflowWrap ( Style Str -- Style ) [ "overflow-wrap" swap declare ] ::
 '' Sets white-space.
@@ -282,6 +337,10 @@
 .firstChild ( Style ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call FirstChild append ] ::
 '' Nested :last-child pseudo-class style block.
 .lastChild ( Style ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call LastChild append ] ::
+'' Nested ::before pseudo-element style block.
+.before ( Style ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call Before append ] ::
+'' Nested ::after pseudo-element style block.
+.after ( Style ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call After append ] ::
 
 '' Nested descendant selector (A B).
 .descendant ( Style Str ( Style -- Style ) -- Style ) [ [ emptyStyle swap call ] call Descendant append ] ::

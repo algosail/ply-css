@@ -6,7 +6,7 @@ Typed CSS-in-Ply: values, style combinators, hashed classes, keyframes, and SSR 
 
 ### Types
 
-#### `.Length ( Px Num | Rem Num | Em Num | Pct Num | Vh Num | Vw Num | Auto | Zero | Calc Str | Clamp .min Length .val Length .max Length | LengthVar Str ) ;`
+#### `.Length ( Px Num | Rem Num | Em Num | Ch Num | Pct Num | Vh Num | Vw Num | Auto | Zero | FitContent | Calc Str | Clamp .min Length .val Length .max Length | LengthVar Str ) ;`
 
 Typed CSS length value (units, auto, zero, calc, clamp, or custom property).
 
@@ -52,6 +52,10 @@ Constructs a root-em length (`rem`).
 
 Constructs an em length (`em`).
 
+#### `.ch ( Num -- Length ) ::`
+
+Constructs a character-width length (`ch`).
+
 #### `.pct ( Num -- Length ) ::`
 
 Constructs a percentage length (`%`).
@@ -71,6 +75,10 @@ Constructs the `auto` length keyword.
 #### `.zero ( -- Length ) ::`
 
 Constructs a unitless `0` length.
+
+#### `.fitContent ( -- Length ) ::`
+
+Constructs the `fit-content` length keyword.
 
 #### `.calc ( Str -- Length ) ::`
 
@@ -220,6 +228,10 @@ Sets display: inline-flex.
 
 Sets display: grid.
 
+#### `.displayContents ( Style -- Style ) ::`
+
+Sets display: contents.
+
 #### `.hidden ( Style -- Style ) ::`
 
 Sets display: none.
@@ -232,13 +244,29 @@ Sets box-sizing: border-box.
 
 Sets the CSS flex shorthand property.
 
+#### `.flexGrow ( Style Num -- Style ) ::`
+
+Sets flex-grow.
+
+#### `.flexShrink ( Style Num -- Style ) ::`
+
+Sets flex-shrink.
+
 #### `.gridTemplateColumns ( Style Str -- Style ) ::`
 
 Sets grid-template-columns.
 
+#### `.gridTemplateRows ( Style Str -- Style ) ::`
+
+Sets grid-template-rows.
+
 #### `.gridColumn ( Style Str -- Style ) ::`
 
 Sets grid-column.
+
+#### `.gridRow ( Style Str -- Style ) ::`
+
+Sets grid-row.
 
 #### `.gridArea ( Style Str -- Style ) ::`
 
@@ -248,9 +276,17 @@ Sets grid-area.
 
 Sets align-items.
 
+#### `.alignSelf ( Style Align -- Style ) ::`
+
+Sets align-self.
+
 #### `.justifyContent ( Style Justify -- Style ) ::`
 
 Sets justify-content.
+
+#### `.justifySelf ( Style Justify -- Style ) ::`
+
+Sets justify-self.
 
 #### `.gap ( Style Length -- Style ) ::`
 
@@ -356,6 +392,14 @@ Sets font-size.
 
 Sets numeric font-weight.
 
+#### `.italic ( Style -- Style ) ::`
+
+Sets font-style: italic.
+
+#### `.fontNormal ( Style -- Style ) ::`
+
+Sets font-style: normal.
+
 #### `.letterSpacing ( Style Length -- Style ) ::`
 
 Sets letter-spacing.
@@ -388,6 +432,26 @@ Sets border-left (width, style, color).
 
 Sets border: 0.
 
+#### `.borderColor ( Style Color -- Style ) ::`
+
+Sets border-color.
+
+#### `.borderTopColor ( Style Color -- Style ) ::`
+
+Sets border-top-color.
+
+#### `.borderBottomColor ( Style Color -- Style ) ::`
+
+Sets border-bottom-color.
+
+#### `.outline ( Style Length BorderStyle Color -- Style ) ::`
+
+Sets outline (width, style, color).
+
+#### `.outlineOffset ( Style Length -- Style ) ::`
+
+Sets outline-offset.
+
 #### `.outlineNone ( Style -- Style ) ::`
 
 Sets outline: none.
@@ -403,6 +467,10 @@ Sets box-shadow.
 #### `.textDecoration ( Style Decoration -- Style ) ::`
 
 Sets text-decoration.
+
+#### `.textUnderlineOffset ( Style Length -- Style ) ::`
+
+Sets text-underline-offset.
 
 #### `.textLeft ( Style -- Style ) ::`
 
@@ -432,6 +500,10 @@ Sets opacity.
 
 Sets unitless line-height.
 
+#### `.lineHeightLength ( Style Length -- Style ) ::`
+
+Sets line-height as a Length (e.g. 24 px lineHeightLength).
+
 #### `.zIndex ( Style Num -- Style ) ::`
 
 Sets z-index.
@@ -439,6 +511,30 @@ Sets z-index.
 #### `.cursor ( Style Cursor -- Style ) ::`
 
 Sets cursor.
+
+#### `.transition ( Style Str -- Style ) ::`
+
+Sets CSS transition.
+
+#### `.pointerEventsNone ( Style -- Style ) ::`
+
+Sets pointer-events: none.
+
+#### `.userSelectNone ( Style -- Style ) ::`
+
+Sets user-select: none.
+
+#### `.appearanceNone ( Style -- Style ) ::`
+
+Sets appearance: none.
+
+#### `.resizeVertical ( Style -- Style ) ::`
+
+Sets resize: vertical.
+
+#### `.content ( Style Str -- Style ) ::`
+
+Sets CSS content property (for ::before / ::after pseudo-elements).
 
 #### `.width ( Style Length -- Style ) ::`
 
@@ -464,6 +560,10 @@ Sets max-height.
 
 Sets min-height.
 
+#### `.positionStatic ( Style -- Style ) ::`
+
+Sets position: static.
+
 #### `.relative ( Style -- Style ) ::`
 
 Sets position: relative.
@@ -479,6 +579,10 @@ Sets position: fixed.
 #### `.sticky ( Style -- Style ) ::`
 
 Sets position: sticky.
+
+#### `.inset ( Style Length -- Style ) ::`
+
+Sets inset on all four edges.
 
 #### `.top ( Style Length -- Style ) ::`
 
@@ -507,6 +611,10 @@ Sets overflow: hidden.
 #### `.overflowXAuto ( Style -- Style ) ::`
 
 Sets overflow-x: auto.
+
+#### `.overflowXClip ( Style -- Style ) ::`
+
+Sets overflow-x: clip.
 
 #### `.overflowWrap ( Style Str -- Style ) ::`
 
@@ -543,6 +651,14 @@ Nested :first-child pseudo-class style block.
 #### `.lastChild ( Style ( Style -- Style ) -- Style ) ::`
 
 Nested :last-child pseudo-class style block.
+
+#### `.before ( Style ( Style -- Style ) -- Style ) ::`
+
+Nested ::before pseudo-element style block.
+
+#### `.after ( Style ( Style -- Style ) -- Style ) ::`
+
+Nested ::after pseudo-element style block.
 
 #### `.descendant ( Style Str ( Style -- Style ) -- Style ) ::`
 

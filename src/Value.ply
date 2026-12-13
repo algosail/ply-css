@@ -1,14 +1,14 @@
 '' Typed CSS value constructors (Length, Color, Alignment, FontWeight, BorderStyle, Shadow, and more) with CSS serialization.
 
 (
-  Length, Px, Rem, Em, Pct, Vh, Vw, Auto, Zero, Calc, Clamp, LengthVar,
+  Length, Px, Rem, Em, Ch, Pct, Vh, Vw, Auto, Zero, FitContent, Calc, Clamp, LengthVar,
   Color, Hex, Transparent, CurrentColor, ColorVar,
   Align, AlignStart, AlignCenter, AlignEnd, Stretch, Baseline,
   Justify, JustifyStart, JustifyCenter, JustifyEnd, SpaceBetween, SpaceAround, SpaceEvenly,
   Decoration, DecorationNone, DecorationUnderline,
   Cursor, CursorPointer, CursorDefault,
   BorderStyle, Solid, Dashed, Dotted,
-  px, rem, em, pct, vh, vw, auto, zero, calc, clamp, lengthVar,
+  px, rem, em, ch, pct, vh, vw, auto, zero, fitContent, calc, clamp, lengthVar,
   hex, transparent, currentColor, colorVar,
   alignStart, alignCenter, alignEnd, stretch, baseline,
   spaceBetween, spaceAround, spaceEvenly, justifyStart, justifyCenter, justifyEnd,
@@ -24,11 +24,13 @@
   Px Num
   | Rem Num
   | Em Num
+  | Ch Num
   | Pct Num
   | Vh Num
   | Vw Num
   | Auto
   | Zero
+  | FitContent
   | Calc Str
   | Clamp .min Length .val Length .max Length
   | LengthVar Str
@@ -52,6 +54,8 @@
 .rem ( Num -- Length ) [ Rem ] ::
 '' Constructs an em length (`em`).
 .em ( Num -- Length ) [ Em ] ::
+'' Constructs a character-width length (`ch`).
+.ch ( Num -- Length ) [ Ch ] ::
 '' Constructs a percentage length (`%`).
 .pct ( Num -- Length ) [ Pct ] ::
 '' Constructs a viewport-height length (`vh`).
@@ -62,6 +66,8 @@
 .auto ( -- Length ) [ Auto ] ::
 '' Constructs a unitless `0` length.
 .zero ( -- Length ) [ Zero ] ::
+'' Constructs the `fit-content` length keyword.
+.fitContent ( -- Length ) [ FitContent ] ::
 '' Constructs a `calc(...)` length expression.
 .calc ( Str -- Length ) [ Calc ] ::
 '' Constructs a `clamp(min, val, max)` length expression.
@@ -142,11 +148,13 @@
   Px -> Px>> show "px" concat,
   Rem -> Rem>> show "rem" concat,
   Em -> Em>> show "em" concat,
+  Ch -> Ch>> show "ch" concat,
   Pct -> Pct>> show "%" concat,
   Vh -> Vh>> show "vh" concat,
   Vw -> Vw>> show "vw" concat,
   Auto -> drop "auto",
   Zero -> drop "0",
+  FitContent -> drop "fit-content",
   Calc -> Calc>> "calc(" swap concat ")" concat,
   Clamp -> Clamp>> clampText,
   LengthVar -> LengthVar>> varRef

@@ -1,14 +1,14 @@
 '' Typed CSS-in-Ply: values, style combinators, hashed classes, keyframes, and SSR style tags.
 
 "Value" (
-  Length, Px, Rem, Em, Pct, Vh, Vw, Auto, Zero, Calc, Clamp, LengthVar,
+  Length, Px, Rem, Em, Ch, Pct, Vh, Vw, Auto, Zero, FitContent, Calc, Clamp, LengthVar,
   Color, Hex, Transparent, CurrentColor, ColorVar,
   Align, AlignStart, AlignCenter, AlignEnd, Stretch, Baseline,
   Justify, JustifyStart, JustifyCenter, JustifyEnd, SpaceBetween, SpaceAround, SpaceEvenly,
   Decoration, DecorationNone, DecorationUnderline,
   Cursor, CursorPointer, CursorDefault,
   BorderStyle, Solid, Dashed, Dotted,
-  px, rem, em, pct, vh, vw, auto, zero, calc, clamp, lengthVar,
+  px, rem, em, ch, pct, vh, vw, auto, zero, fitContent, calc, clamp, lengthVar,
   hex, transparent, currentColor, colorVar,
   alignStart, alignCenter, alignEnd, stretch, baseline,
   spaceBetween, spaceAround, spaceEvenly, justifyStart, justifyCenter, justifyEnd,
@@ -17,21 +17,24 @@
 "Style" (
   Style, declare, customProp, colorCustomProp, lengthCustomProp,
   flexRow, flexColumn, flexWrap, flexNowrap,
-  block, inlineBlock, inlineFlex, grid, hidden, borderBox,
-  flex, gridTemplateColumns, gridColumn, gridArea,
-  alignItems, justifyContent,
+  block, inlineBlock, inlineFlex, grid, displayContents, hidden, borderBox,
+  flex, flexGrow, flexShrink, gridTemplateColumns, gridTemplateRows, gridColumn, gridRow, gridArea,
+  alignItems, alignSelf, justifyContent, justifySelf,
   gap, rowGap, columnGap,
   padding, paddingX, paddingY, paddingYX, paddingTop, paddingRight, paddingBottom, paddingLeft,
   margin, marginX, marginY, marginYX, marginTop, marginRight, marginBottom, marginLeft,
-  color, background, backgroundNone, fontInherit, fontFamily, fontSize, fontWeight, letterSpacing, borderRadius,
+  color, background, backgroundNone,
+  fontInherit, fontFamily, fontSize, fontWeight, italic, fontNormal, letterSpacing, borderRadius,
   border, borderTop, borderRight, borderBottom, borderLeft, borderNone,
-  outlineNone, listNone, boxShadow,
-  textDecoration, textLeft, textCenter, textRight, uppercase, tabularNums,
-  opacity, lineHeight, zIndex, cursor,
+  borderColor, borderTopColor, borderBottomColor,
+  outline, outlineOffset, outlineNone, listNone, boxShadow,
+  textDecoration, textUnderlineOffset, textLeft, textCenter, textRight, uppercase, tabularNums,
+  opacity, lineHeight, lineHeightLength, zIndex, cursor, transition,
+  pointerEventsNone, userSelectNone, appearanceNone, resizeVertical, content,
   width, maxWidth, minWidth, height, maxHeight, minHeight,
-  relative, absolute, fixed, sticky, top, right, bottom, left,
-  overflowAuto, overflowHidden, overflowXAuto, overflowWrap, whiteSpace, textWrap,
-  hover, focus, focusVisible, disabled, firstChild, lastChild, descendant, child, media, hasAttr
+  positionStatic, relative, absolute, fixed, sticky, inset, top, right, bottom, left,
+  overflowAuto, overflowHidden, overflowXAuto, overflowXClip, overflowWrap, whiteSpace, textWrap,
+  hover, focus, focusVisible, disabled, firstChild, lastChild, before, after, descendant, child, media, hasAttr
 ) @
 "Sheet" (
   Class, Keyframe, rule, mergeClasses, className, frame, keyframes, global,
@@ -290,4 +293,28 @@
   [ 2 rem padding ] rule drop
   [ flexRow ] rule className moduleStyleTags
   < "display:flex" "padding:2rem" > pieces
+] ?
+
+"editorialHelpers" < true > [
+  resetStyles drop
+  [
+    65 ch maxWidth fitContent width 24 px lineHeightLength
+    italic zero inset pointerEventsNone userSelectNone
+    alignStart alignSelf 0 flexShrink
+    0.15 em textUnderlineOffset
+    [ "\"[+]\"" content ] before
+  ] rule sheetOf
+  <
+    "max-width:65ch"
+    "width:fit-content"
+    "line-height:24px"
+    "font-style:italic"
+    "inset:0"
+    "pointer-events:none"
+    "user-select:none"
+    "align-self:flex-start"
+    "flex-shrink:0"
+    "text-underline-offset:0.15em"
+    "::before{content:\"[+]\""
+  > pieces
 ] ?
