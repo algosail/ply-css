@@ -1,91 +1,83 @@
 '' Global stylesheet registry for scoped class rules, global rules, keyframes, and SSR style tag emission.
 
-(
-  Class, Keyframe, rule, mergeClasses, className, frame, keyframes, global,
-  usedStyleTags, moduleStyleTags, globalStyleTags, resetStyles, stylesJson
-) @
+.use "@plylang/prelude" map fold append elem concat and not equal any intercalate ;
+.use "@plylang/strings" split contains ;
+.use "Style"
+  StyleItem Prop Hover Focus FocusVisible Disabled FirstChild LastChild Before After Descendant
+  Child Media HasAttr Style emptyStyle
+;
 
-"@plylang/prelude" ( map, fold, append, elem, concat, and, not, equal, any, intercalate ) ~
-"@plylang/strings" ( split, contains ) ~
-"Style" (
-  StyleItem, Prop, Hover, Focus, FocusVisible, Disabled, FirstChild, LastChild,
-  Before, After, Descendant, Child, Media, HasAttr, Style, emptyStyle
-) ~
+.foreign hashStr ( Str -- Str ) ;
 
-.hashStr ( Str -- Str ) **
-.sourceFile ( -- Str ) **
+.foreign sourceFile ( -- Str ) ;
 
 '' A registered CSS class pairing its generated name with its style items.
-.Class ( Class .name Str .body Style ) ;
-.Entry ( Entry .name Str .text Str .isGlobal Bool .file Str ) ;
+..data Class .name Str .body Style ;
 
-.entriesToJson ( ( Array Entry ) -- Str ) **
+.data Entry
+  .name Str
+  .text Str
+  .isGlobal Bool
+  .file Str
+;
+
+.foreign entriesToJson ( ( Array Entry ) -- Str ) ;
 
 '' One stop inside a @keyframes rule, pairing an offset label with its style items.
-.Keyframe ( Keyframe .stop Str .body Style ) ;
-.RuleBuilder ( RuleBuilder .selector Str .decls Str .nested Str ) ;
-.TagBuffer ( TagBuffer .seen ( Array Str ) .html Str ) ;
+..data Keyframe .stop Str .body Style ;
 
-<> .registry ( Array Entry ) :
+.data RuleBuilder .selector Str .decls Str .nested Str ;
 
-.sameEntry ( Entry Str Str -- Bool ) [
+.data TagBuffer .seen (Array Str) .html Str ;
+
+.var registry ( (Array Entry) ) <> ;
+
+.def sameEntry ( Entry Str Str -- Bool )
   rot [ name>> ] [ file>> ] bi
   [ swap ] dip
   [ equal ] dip2 equal and
-] ::
+;
 
-.haveInFile ( Str Str -- Bool ) [
-  [ sameEntry ] cons cons registry swap any
-] ::
+.def haveInFile ( Str Str -- Bool ) [ sameEntry ] cons cons registry swap any ;
 
-.registerEntry ( Str Str Bool -- Unit ) [
+.def registerEntry ( Str Str Bool -- Unit )
   sourceFile
   pick over haveInFile
   [ drop2 drop2 unit ]
   [ Entry registry swap append .registry = unit ]
   if
-] ::
+;
 
-.storeEntry ( Str Str Bool -- Str ) [
-  rot [ unrot registerEntry drop ] keep
-] ::
+.def storeEntry ( Str Str Bool -- Str ) rot [ unrot registerEntry drop ] keep ;
 
-.newBuilder ( Str -- RuleBuilder ) [ "" "" RuleBuilder ] ::
+.def newBuilder ( Str -- RuleBuilder ) "" "" RuleBuilder ;
 
-.oneDecl ( Str Str -- Str ) [ swap ":" concat swap concat ] ::
+.def oneDecl ( Str Str -- Str ) swap ":" concat swap concat ;
 
-.joinDecl ( Str Str Str -- Str ) [
+.def joinDecl ( Str Str Str -- Str )
   oneDecl swap dup "" equal
   [ drop ]
   [ ";" rot concat concat ]
   if
-] ::
+;
 
-.ruleText ( Str Str -- Str ) [
-  swap "{" concat swap concat "}" concat
-] ::
+.def ruleText ( Str Str -- Str ) swap "{" concat swap concat "}" concat ;
 
-.atMedia ( Str Str -- Str ) [
-  "@media " swap concat "{" concat swap concat "}" concat
-] ::
+.def atMedia ( Str Str -- Str ) "@media " swap concat "{" concat swap concat "}" concat ;
 
-.atKeyframes ( Str Str -- Str ) [
+.def atKeyframes ( Str Str -- Str )
   swap "@keyframes " swap concat "{" concat swap concat "}" concat
-] ::
+;
 
-.appendRule ( RuleBuilder Str -- RuleBuilder ) [
-  over nested>> swap concat >>nested
-] ::
+.def appendRule ( RuleBuilder Str -- RuleBuilder ) over nested>> swap concat >>nested ;
 
-.flushRule ( RuleBuilder -- Str ) [
+.def flushRule ( RuleBuilder -- Str )
   dup [ selector>> ] [ decls>> ] bi ruleText swap nested>> concat
-] ::
+;
 
-.finalize ( RuleBuilder -- Str ) [
-  dup decls>> "" equal [ nested>> ] [ flushRule ] if
-] ::
+.def finalize ( RuleBuilder -- Str ) dup decls>> "" equal [ nested>> ] [ flushRule ] if ;
 
-.renderItem ( RuleBuilder StyleItem -- RuleBuilder ) [
+.def renderItem ( RuleBuilder StyleItem -- RuleBuilder )
   _ Prop -> [ dup decls>> ] dip Prop>> joinDecl >>decls,
   _ Hover -> over selector>> ":hover" concat swap Hover>> renderAt appendRule,
   _ Focus -> over selector>> ":focus" concat swap Focus>> renderAt appendRule,
@@ -99,67 +91,65 @@
   _ Child -> over selector>> " > " concat swap Child>> [ concat ] dip renderAt appendRule,
   _ Media -> over selector>> swap Media>> [ swap ] dip renderAt swap atMedia appendRule,
   _ HasAttr -> over selector>> "[" concat swap HasAttr>> [ concat "]" concat ] dip renderAt appendRule
-] ::
+;
 
-.renderAt ( Str Style -- Str ) [
-  swap newBuilder [ renderItem ] fold finalize
-] ::
+.def renderAt ( Str Style -- Str ) swap newBuilder [ renderItem ] fold finalize ;
 
-.escapeClosingTag ( Str -- Str ) [ "</" split "<\\/" intercalate ] ::
+.def escapeClosingTag ( Str -- Str ) "</" split "<\\/" intercalate ;
 
-.registerClass ( Style -- Class ) [
+.def registerClass ( Style -- Class )
   dup dup "&" swap renderAt hashStr "c" swap concat
   swap over "." swap concat swap renderAt escapeClosingTag false storeEntry
   swap Class
-] ::
+;
 
 '' Runs a style quotation on an empty style and registers a hashed CSS class.
-.rule ( ( Style -- Style ) -- Class ) [ emptyStyle swap call registerClass ] ::
+..def rule ( ( Style -- Style ) -- Class ) emptyStyle swap call registerClass ;
 
 '' Combines two classes into a new class (second class overrides first).
-.mergeClasses ( Class Class -- Class ) [ [ body>> ] bia concat registerClass ] ::
+..def mergeClasses ( Class Class -- Class ) [ body>> ] bia concat registerClass ;
 
 '' Returns the generated CSS class name.
-.className ( Class -- Str ) [ name>> ] ::
+..def className ( Class -- Str ) name>> ;
 
 '' Adds one stop (offset + style quotation) to a keyframe list.
-.frame ( ( Array Keyframe ) Str ( Style -- Style ) -- ( Array Keyframe ) ) [
+..def frame ( ( Array Keyframe ) Str ( Style -- Style ) -- ( Array Keyframe ) )
   [ emptyStyle swap call ] call Keyframe append
-] ::
+;
 
-.frameText ( Keyframe -- Str ) [ [ stop>> ] [ body>> ] bi renderAt ] ::
+.def frameText ( Keyframe -- Str ) [ stop>> ] [ body>> ] bi renderAt ;
 
 '' Registers a @keyframes rule and returns its animation name.
-.keyframes ( ( ( Array Keyframe ) -- ( Array Keyframe ) ) -- Str ) [
+..def keyframes ( ( ( Array Keyframe ) -- ( Array Keyframe ) ) -- Str )
   [ <> ] dip call [ frameText ] map "" intercalate
   dup hashStr "k" swap concat
   swap over swap atKeyframes escapeClosingTag true storeEntry
-] ::
+;
 
 '' Registers a classless global CSS rule.
-.global ( Str ( Style -- Style ) -- Unit ) [
+..def global ( Str ( Style -- Style ) -- Unit )
   [ emptyStyle swap call ] call renderAt escapeClosingTag
   dup hashStr "g" swap concat swap true storeEntry drop unit
-] ::
+;
 
-.pad ( Str -- Str ) [ " " swap concat " " concat ] ::
+.def pad ( Str -- Str ) " " swap concat " " concat ;
 
-.containsToken ( Str Str -- Bool ) [ [ pad ] bia contains ] ::
+.def containsToken ( Str Str -- Bool ) [ pad ] bia contains ;
 
-.styleTag ( Str Str -- Str ) [
+.def styleTag ( Str Str -- Str )
   swap "<style data-css=\"" swap concat "\">" concat swap concat "</style>" concat
-] ::
+;
 
-.emitOne ( TagBuffer Entry -- TagBuffer ) [
+.def emitOne ( TagBuffer Entry -- TagBuffer )
   over seen>> over name>> elem
   [ drop ]
   [ dup [ name>> ] [ text>> ] bi styleTag
     [ [ dup seen>> ] dip name>> append >>seen ] dip
     over html>> swap concat >>html ]
   if
-] ::
+;
 
-.emitIfUsed ( TagBuffer Entry Str -- TagBuffer ) [
+.def emitIfUsed ( TagBuffer Entry Str -- TagBuffer )
   over isGlobal>>
   [ drop2 ]
   [ over name>> containsToken
@@ -167,14 +157,14 @@
     [ drop ]
     if ]
   if
-] ::
+;
 
 '' Style tags for every registered class referenced in the markup text. Pure and stateless.
-.usedStyleTags ( Str -- Str ) [
+..def usedStyleTags ( Str -- Str )
   registry <> "" TagBuffer rot [ emitIfUsed ] cons fold html>>
-] ::
+;
 
-.collectFile ( ( Array Str ) Entry Str -- ( Array Str ) ) [
+.def collectFile ( ( Array Str ) Entry Str -- ( Array Str ) )
   over isGlobal>>
   [ drop2 ]
   [ over name>> containsToken
@@ -185,20 +175,18 @@
     [ drop ]
     if ]
   if
-] ::
+;
 
-.matchedFiles ( Str -- ( Array Str ) ) [
-  registry <> rot [ collectFile ] cons fold
-] ::
+.def matchedFiles ( Str -- ( Array Str ) ) registry <> rot [ collectFile ] cons fold ;
 
-.moduleMatch ( Entry Str ( Array Str ) -- Bool ) [
+.def moduleMatch ( Entry Str ( Array Str ) -- Bool )
   pick file>> dup "" equal
   [ drop2 swap name>> containsToken ]
   [ elem [ drop2 true ] [ swap name>> containsToken ] if ]
   if
-] ::
+;
 
-.moduleOne ( TagBuffer Entry Str ( Array Str ) -- TagBuffer ) [
+.def moduleOne ( TagBuffer Entry Str ( Array Str ) -- TagBuffer )
   pick isGlobal>>
   [ drop2 drop ]
   [ pick unrot moduleMatch
@@ -206,30 +194,28 @@
     [ drop ]
     if ]
   if
-] ::
+;
 
 '' Style tags for every class belonging to any module whose classes appear in the markup text.
 '' Matches production chunk granularity in dev mode so dynamic island states stay styled.
-.moduleStyleTags ( Str -- Str ) [
+..def moduleStyleTags ( Str -- Str )
   dup matchedFiles
   [ registry <> "" TagBuffer ] dip2
   [ moduleOne ] cons cons fold html>>
-] ::
+;
 
-.emitIfGlobal ( TagBuffer Entry -- TagBuffer ) [
+.def emitIfGlobal ( TagBuffer Entry -- TagBuffer )
   dup isGlobal>>
   [ emitOne ]
   [ drop ]
   if
-] ::
+;
 
 '' Style tags for all keyframes and global rules. Pure and stateless.
-.globalStyleTags ( -- Str ) [
-  registry <> "" TagBuffer [ emitIfGlobal ] fold html>>
-] ::
+..def globalStyleTags ( -- Str ) registry <> "" TagBuffer [ emitIfGlobal ] fold html>> ;
 
 '' Serializes the registered styles as JSON for build chunking.
-.stylesJson ( -- Str ) [ registry entriesToJson ] ::
+..def stylesJson ( -- Str ) registry entriesToJson ;
 
 '' Clears all registered classes, keyframes, and global rules from the style registry.
-.resetStyles ( -- Unit ) [ <> .registry = unit ] ::
+..def resetStyles ( -- Unit ) <> .registry = unit ;

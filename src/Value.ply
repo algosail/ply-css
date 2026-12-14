@@ -1,27 +1,11 @@
 '' Typed CSS value constructors (Length, Color, Alignment, FontWeight, BorderStyle, Shadow, and more) with CSS serialization.
 
-(
-  Length, Px, Rem, Em, Ch, Pct, Vh, Vw, Auto, Zero, FitContent, Calc, Clamp, LengthVar,
-  Color, Hex, Transparent, CurrentColor, ColorVar,
-  Align, AlignStart, AlignCenter, AlignEnd, Stretch, Baseline,
-  Justify, JustifyStart, JustifyCenter, JustifyEnd, SpaceBetween, SpaceAround, SpaceEvenly,
-  Decoration, DecorationNone, DecorationUnderline,
-  Cursor, CursorPointer, CursorDefault,
-  BorderStyle, Solid, Dashed, Dotted,
-  px, rem, em, ch, pct, vh, vw, auto, zero, fitContent, calc, clamp, lengthVar,
-  hex, transparent, currentColor, colorVar,
-  alignStart, alignCenter, alignEnd, stretch, baseline,
-  spaceBetween, spaceAround, spaceEvenly, justifyStart, justifyCenter, justifyEnd,
-  decorationNone, underline, cursorPointer, cursorDefault, solid, dashed, dotted,
-  lengthText, colorText, borderStyleText, alignText, justifyText, decorationText, cursorText, varName
-) @
-
-"@plylang/prelude" ( show, concat, equal ) ~
-"@plylang/strings" ( take ) ~
+.use "@plylang/prelude" show concat equal ;
+.use "@plylang/strings" take ;
 
 '' Typed CSS length value (units, auto, zero, calc, clamp, or custom property).
-.Length (
-  Px Num
+..data Length
+  | Px Num
   | Rem Num
   | Em Num
   | Ch Num
@@ -34,117 +18,159 @@
   | Calc Str
   | Clamp .min Length .val Length .max Length
   | LengthVar Str
-) ;
+;
+
 '' Typed CSS color value (hex string, transparent, currentColor, or custom property).
-.Color ( Hex Str | Transparent | CurrentColor | ColorVar Str ) ;
+..data Color | Hex Str | Transparent | CurrentColor | ColorVar Str ;
+
 '' Typed CSS align-items value.
-.Align ( AlignStart | AlignCenter | AlignEnd | Stretch | Baseline ) ;
+..data Align | AlignStart | AlignCenter | AlignEnd | Stretch | Baseline ;
+
 '' Typed CSS justify-content value.
-.Justify ( JustifyStart | JustifyCenter | JustifyEnd | SpaceBetween | SpaceAround | SpaceEvenly ) ;
+..data Justify
+  | JustifyStart
+  | JustifyCenter
+  | JustifyEnd
+  | SpaceBetween
+  | SpaceAround
+  | SpaceEvenly
+;
+
 '' Typed CSS text-decoration value.
-.Decoration ( DecorationNone | DecorationUnderline ) ;
+..data Decoration | DecorationNone | DecorationUnderline ;
+
 '' Typed CSS cursor value.
-.Cursor ( CursorPointer | CursorDefault ) ;
+..data Cursor | CursorPointer | CursorDefault ;
+
 '' Typed CSS border-style value.
-.BorderStyle ( Solid | Dashed | Dotted ) ;
+..data BorderStyle | Solid | Dashed | Dotted ;
 
 '' Constructs a pixel length (`px`).
-.px ( Num -- Length ) [ Px ] ::
+..def px ( Num -- Length ) Px ;
+
 '' Constructs a root-em length (`rem`).
-.rem ( Num -- Length ) [ Rem ] ::
+..def rem ( Num -- Length ) Rem ;
+
 '' Constructs an em length (`em`).
-.em ( Num -- Length ) [ Em ] ::
+..def em ( Num -- Length ) Em ;
+
 '' Constructs a character-width length (`ch`).
-.ch ( Num -- Length ) [ Ch ] ::
+..def ch ( Num -- Length ) Ch ;
+
 '' Constructs a percentage length (`%`).
-.pct ( Num -- Length ) [ Pct ] ::
+..def pct ( Num -- Length ) Pct ;
+
 '' Constructs a viewport-height length (`vh`).
-.vh ( Num -- Length ) [ Vh ] ::
+..def vh ( Num -- Length ) Vh ;
+
 '' Constructs a viewport-width length (`vw`).
-.vw ( Num -- Length ) [ Vw ] ::
+..def vw ( Num -- Length ) Vw ;
+
 '' Constructs the `auto` length keyword.
-.auto ( -- Length ) [ Auto ] ::
+..def auto ( -- Length ) Auto ;
+
 '' Constructs a unitless `0` length.
-.zero ( -- Length ) [ Zero ] ::
+..def zero ( -- Length ) Zero ;
+
 '' Constructs the `fit-content` length keyword.
-.fitContent ( -- Length ) [ FitContent ] ::
+..def fitContent ( -- Length ) FitContent ;
+
 '' Constructs a `calc(...)` length expression.
-.calc ( Str -- Length ) [ Calc ] ::
+..def calc ( Str -- Length ) Calc ;
+
 '' Constructs a `clamp(min, val, max)` length expression.
-.clamp ( Length Length Length -- Length ) [ Clamp ] ::
+..def clamp ( Length Length Length -- Length ) Clamp ;
+
 '' References a CSS custom property as a length (`var(--name)`).
-.lengthVar ( Str -- Length ) [ LengthVar ] ::
+..def lengthVar ( Str -- Length ) LengthVar ;
+
 '' Constructs a hex color from its CSS string (e.g. `"#fff"`).
-.hex ( Str -- Color ) [ Hex ] ::
+..def hex ( Str -- Color ) Hex ;
+
 '' Constructs the `transparent` color keyword.
-.transparent ( -- Color ) [ Transparent ] ::
+..def transparent ( -- Color ) Transparent ;
+
 '' Constructs the `currentColor` keyword.
-.currentColor ( -- Color ) [ CurrentColor ] ::
+..def currentColor ( -- Color ) CurrentColor ;
+
 '' References a CSS custom property as a color (`var(--name)`).
-.colorVar ( Str -- Color ) [ ColorVar ] ::
+..def colorVar ( Str -- Color ) ColorVar ;
 
 '' Constructs `flex-start` alignment.
-.alignStart ( -- Align ) [ AlignStart ] ::
+..def alignStart ( -- Align ) AlignStart ;
+
 '' Constructs `center` alignment.
-.alignCenter ( -- Align ) [ AlignCenter ] ::
+..def alignCenter ( -- Align ) AlignCenter ;
+
 '' Constructs `flex-end` alignment.
-.alignEnd ( -- Align ) [ AlignEnd ] ::
+..def alignEnd ( -- Align ) AlignEnd ;
+
 '' Constructs `stretch` alignment.
-.stretch ( -- Align ) [ Stretch ] ::
+..def stretch ( -- Align ) Stretch ;
+
 '' Constructs `baseline` alignment.
-.baseline ( -- Align ) [ Baseline ] ::
+..def baseline ( -- Align ) Baseline ;
 
 '' Constructs `space-between` justification.
-.spaceBetween ( -- Justify ) [ SpaceBetween ] ::
+..def spaceBetween ( -- Justify ) SpaceBetween ;
+
 '' Constructs `space-around` justification.
-.spaceAround ( -- Justify ) [ SpaceAround ] ::
+..def spaceAround ( -- Justify ) SpaceAround ;
+
 '' Constructs `space-evenly` justification.
-.spaceEvenly ( -- Justify ) [ SpaceEvenly ] ::
+..def spaceEvenly ( -- Justify ) SpaceEvenly ;
+
 '' Constructs `flex-start` justification.
-.justifyStart ( -- Justify ) [ JustifyStart ] ::
+..def justifyStart ( -- Justify ) JustifyStart ;
+
 '' Constructs `center` justification.
-.justifyCenter ( -- Justify ) [ JustifyCenter ] ::
+..def justifyCenter ( -- Justify ) JustifyCenter ;
+
 '' Constructs `flex-end` justification.
-.justifyEnd ( -- Justify ) [ JustifyEnd ] ::
+..def justifyEnd ( -- Justify ) JustifyEnd ;
 
 '' Constructs `none` text-decoration.
-.decorationNone ( -- Decoration ) [ DecorationNone ] ::
+..def decorationNone ( -- Decoration ) DecorationNone ;
+
 '' Constructs `underline` text-decoration.
-.underline ( -- Decoration ) [ DecorationUnderline ] ::
+..def underline ( -- Decoration ) DecorationUnderline ;
+
 '' Constructs `pointer` cursor.
-.cursorPointer ( -- Cursor ) [ CursorPointer ] ::
+..def cursorPointer ( -- Cursor ) CursorPointer ;
+
 '' Constructs `default` cursor.
-.cursorDefault ( -- Cursor ) [ CursorDefault ] ::
+..def cursorDefault ( -- Cursor ) CursorDefault ;
+
 '' Constructs `solid` border style.
-.solid ( -- BorderStyle ) [ Solid ] ::
+..def solid ( -- BorderStyle ) Solid ;
+
 '' Constructs `dashed` border style.
-.dashed ( -- BorderStyle ) [ Dashed ] ::
+..def dashed ( -- BorderStyle ) Dashed ;
+
 '' Constructs `dotted` border style.
-.dotted ( -- BorderStyle ) [ Dotted ] ::
+..def dotted ( -- BorderStyle ) Dotted ;
 
 '' Normalizes a CSS custom property name, prepending `--` if absent.
-.varName ( Str -- Str ) [
+..def varName ( Str -- Str )
   dup 2 take "--" equal
   [ ]
   [ "--" swap concat ]
   if
-] ::
+;
 
-.varRef ( Str -- Str ) [
-  varName "var(" swap concat ")" concat
-] ::
+.def varRef ( Str -- Str ) varName "var(" swap concat ")" concat ;
 
-.clampText ( Length Length Length -- Str ) [
+.def clampText ( Length Length Length -- Str )
   [ lengthText ] dip2
   [ lengthText ] dip
   lengthText
   [ "clamp(" swap concat ", " concat ] dip2
   [ ", " concat ] dip
   concat concat ")" concat
-] ::
+;
 
 '' Serializes a Length value to CSS text.
-.lengthText ( Length -- Str ) [
+..def lengthText ( Length -- Str )
   Px -> Px>> show "px" concat,
   Rem -> Rem>> show "rem" concat,
   Em -> Em>> show "em" concat,
@@ -158,50 +184,50 @@
   Calc -> Calc>> "calc(" swap concat ")" concat,
   Clamp -> Clamp>> clampText,
   LengthVar -> LengthVar>> varRef
-] ::
+;
 
 '' Serializes a Color value to CSS text.
-.colorText ( Color -- Str ) [
+..def colorText ( Color -- Str )
   Hex -> Hex>>,
   Transparent -> drop "transparent",
   CurrentColor -> drop "currentColor",
   ColorVar -> ColorVar>> varRef
-] ::
+;
 
 '' Serializes a BorderStyle value to CSS text.
-.borderStyleText ( BorderStyle -- Str ) [
+..def borderStyleText ( BorderStyle -- Str )
   Solid -> drop "solid",
   Dashed -> drop "dashed",
   Dotted -> drop "dotted"
-] ::
+;
 
 '' Serializes an Align value to CSS text.
-.alignText ( Align -- Str ) [
+..def alignText ( Align -- Str )
   AlignStart -> drop "flex-start",
   AlignCenter -> drop "center",
   AlignEnd -> drop "flex-end",
   Stretch -> drop "stretch",
   Baseline -> drop "baseline"
-] ::
+;
 
 '' Serializes a Justify value to CSS text.
-.justifyText ( Justify -- Str ) [
+..def justifyText ( Justify -- Str )
   JustifyStart -> drop "flex-start",
   JustifyCenter -> drop "center",
   JustifyEnd -> drop "flex-end",
   SpaceBetween -> drop "space-between",
   SpaceAround -> drop "space-around",
   SpaceEvenly -> drop "space-evenly"
-] ::
+;
 
 '' Serializes a Decoration value to CSS text.
-.decorationText ( Decoration -- Str ) [
+..def decorationText ( Decoration -- Str )
   DecorationNone -> drop "none",
   DecorationUnderline -> drop "underline"
-] ::
+;
 
 '' Serializes a Cursor value to CSS text.
-.cursorText ( Cursor -- Str ) [
+..def cursorText ( Cursor -- Str )
   CursorPointer -> drop "pointer",
   CursorDefault -> drop "default"
-] ::
+;

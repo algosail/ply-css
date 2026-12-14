@@ -1,78 +1,61 @@
 '' Typed CSS-in-Ply: values, style combinators, hashed classes, keyframes, and SSR style tags.
 
-"Value" (
-  Length, Px, Rem, Em, Ch, Pct, Vh, Vw, Auto, Zero, FitContent, Calc, Clamp, LengthVar,
-  Color, Hex, Transparent, CurrentColor, ColorVar,
-  Align, AlignStart, AlignCenter, AlignEnd, Stretch, Baseline,
-  Justify, JustifyStart, JustifyCenter, JustifyEnd, SpaceBetween, SpaceAround, SpaceEvenly,
-  Decoration, DecorationNone, DecorationUnderline,
-  Cursor, CursorPointer, CursorDefault,
-  BorderStyle, Solid, Dashed, Dotted,
-  px, rem, em, ch, pct, vh, vw, auto, zero, fitContent, calc, clamp, lengthVar,
-  hex, transparent, currentColor, colorVar,
-  alignStart, alignCenter, alignEnd, stretch, baseline,
-  spaceBetween, spaceAround, spaceEvenly, justifyStart, justifyCenter, justifyEnd,
-  decorationNone, underline, cursorPointer, cursorDefault, solid, dashed, dotted
-) @
-"Style" (
-  Style, declare, customProp, colorCustomProp, lengthCustomProp,
-  flexRow, flexColumn, flexWrap, flexNowrap,
-  block, inlineBlock, inlineFlex, grid, displayContents, hidden, borderBox,
-  flex, flexGrow, flexShrink, gridTemplateColumns, gridTemplateRows, gridColumn, gridRow, gridArea,
-  alignItems, alignSelf, justifyContent, justifySelf,
-  gap, rowGap, columnGap,
-  padding, paddingX, paddingY, paddingYX, paddingTop, paddingRight, paddingBottom, paddingLeft,
-  margin, marginX, marginY, marginYX, marginTop, marginRight, marginBottom, marginLeft,
-  color, background, backgroundNone,
-  fontInherit, fontFamily, fontSize, fontWeight, italic, fontNormal, letterSpacing, borderRadius,
-  border, borderTop, borderRight, borderBottom, borderLeft, borderNone,
-  borderColor, borderTopColor, borderBottomColor,
-  outline, outlineOffset, outlineNone, listNone, boxShadow,
-  textDecoration, textUnderlineOffset, textLeft, textCenter, textRight, uppercase, tabularNums,
-  opacity, lineHeight, lineHeightLength, zIndex, cursor, transition,
-  pointerEventsNone, userSelectNone, appearanceNone, resizeVertical, content,
-  width, maxWidth, minWidth, height, maxHeight, minHeight,
-  positionStatic, relative, absolute, fixed, sticky, inset, top, right, bottom, left,
-  overflowAuto, overflowHidden, overflowXAuto, overflowXClip, overflowWrap, whiteSpace, textWrap,
-  hover, focus, focusVisible, disabled, firstChild, lastChild, before, after, descendant, child, media, hasAttr
-) @
-"Sheet" (
-  Class, Keyframe, rule, mergeClasses, className, frame, keyframes, global,
-  usedStyleTags, moduleStyleTags, globalStyleTags, resetStyles
-) @
+..use "Value"
+  Length Px Rem Em Ch Pct Vh Vw Auto Zero FitContent Calc Clamp LengthVar Color Hex Transparent
+  CurrentColor ColorVar Align AlignStart AlignCenter AlignEnd Stretch Baseline Justify
+  JustifyStart JustifyCenter JustifyEnd SpaceBetween SpaceAround SpaceEvenly Decoration
+  DecorationNone DecorationUnderline Cursor CursorPointer CursorDefault BorderStyle Solid Dashed
+  Dotted px rem em ch pct vh vw auto zero fitContent calc clamp lengthVar hex transparent
+  currentColor colorVar alignStart alignCenter alignEnd stretch baseline spaceBetween
+  spaceAround spaceEvenly justifyStart justifyCenter justifyEnd decorationNone underline
+  cursorPointer cursorDefault solid dashed dotted
+;
+..use "Style"
+  Style declare customProp colorCustomProp lengthCustomProp flexRow flexColumn flexWrap
+  flexNowrap block inlineBlock inlineFlex grid displayContents hidden borderBox flex flexGrow
+  flexShrink gridTemplateColumns gridTemplateRows gridColumn gridRow gridArea alignItems
+  alignSelf justifyContent justifySelf gap rowGap columnGap padding paddingX paddingY paddingYX
+  paddingTop paddingRight paddingBottom paddingLeft margin marginX marginY marginYX marginTop
+  marginRight marginBottom marginLeft color background backgroundNone fontInherit fontFamily
+  fontSize fontWeight italic fontNormal letterSpacing borderRadius border borderTop borderRight
+  borderBottom borderLeft borderNone borderColor borderTopColor borderBottomColor outline
+  outlineOffset outlineNone listNone boxShadow textDecoration textUnderlineOffset textLeft
+  textCenter textRight uppercase tabularNums opacity lineHeight lineHeightLength zIndex cursor
+  transition pointerEventsNone userSelectNone appearanceNone resizeVertical content width
+  maxWidth minWidth height maxHeight minHeight positionStatic relative absolute fixed sticky
+  inset top right bottom left overflowAuto overflowHidden overflowXAuto overflowXClip
+  overflowWrap whiteSpace textWrap hover focus focusVisible disabled firstChild lastChild before
+  after descendant child media hasAttr
+;
+..use "Sheet"
+  Class Keyframe rule mergeClasses className frame keyframes global usedStyleTags
+  moduleStyleTags globalStyleTags resetStyles
+;
+.use "@plylang/prelude" fold and not equal concat ;
+.use "@plylang/strings" contains ;
 
-"Value" ~
-"Style" ~
-"Sheet" ~
-"@plylang/prelude" ( fold, and, not, equal, concat ) ~
-"@plylang/strings" ( contains ) ~
+.def hairline ( -- Color ) "#e6e0d4" hex ;
 
-.hairline ( -- Color ) [ "#e6e0d4" hex ] ::
-.linkInk ( -- Color ) [ "#7a4b1e" hex ] ::
-.paper ( -- Color ) [ "#fffdf8" hex ] ::
+.def linkInk ( -- Color ) "#7a4b1e" hex ;
 
-.control ( Style -- Style ) [
+.def paper ( -- Color ) "#fffdf8" hex ;
+
+.def control ( Style -- Style )
   fontInherit
   0.5 rem paddingX
   0.15 rem paddingY
   1 px solid hairline border
   0.25 rem borderRadius
   paper background
-] ::
+;
 
-.wide ( Style ( Style -- Style ) -- Style ) [
-  "(min-width: 40rem)" swap media
-] ::
+.def wide ( Style ( Style -- Style ) -- Style ) "(min-width: 40rem)" swap media ;
 
-.sheetOf ( Class -- Str ) [
-  className " " swap concat " " concat usedStyleTags
-] ::
+.def sheetOf ( Class -- Str ) className " " swap concat " " concat usedStyleTags ;
 
-.pieces ( Str ( Array Str ) -- Bool ) [
-  swap true swap [ swap contains and ] cons fold
-] ::
+.def pieces ( Str ( Array Str ) -- Bool ) swap true swap [ swap contains and ] cons fold ;
 
-"banner" < true > [
+.test "banner" < true >
   resetStyles drop
   [
     flexRow flexWrap alignCenter alignItems spaceBetween justifyContent
@@ -95,9 +78,9 @@
     " a:hover{text-decoration:underline"
   > pieces
   swap "data-kit" contains not and
-] ?
+;
 
-"sign" < true > [
+.test "sign" < true >
   resetStyles drop
   [
     flexRow 0.35 rem gap alignCenter alignItems
@@ -110,90 +93,90 @@
     "input{font:inherit;padding-left:0.5rem;padding-right:0.5rem;padding-top:0.15rem;padding-bottom:0.15rem;border:1px solid #e6e0d4;border-radius:0.25rem;background:#fffdf8}"
     "button{font:inherit;padding-left:0.5rem;padding-right:0.5rem;padding-top:0.15rem;padding-bottom:0.15rem;border:1px solid #e6e0d4;border-radius:0.25rem;background:#fffdf8;cursor:pointer}"
   > pieces
-] ?
+;
 
-"merged" < true > [
+.test "merged" < true >
   resetStyles drop
   [ "#ff0000" hex color ] rule
   [ "#0000ff" hex color 1 rem padding ] rule
   mergeClasses sheetOf
   dup "color:#ff0000;color:#0000ff" contains
   swap "</style><style" contains not and
-] ?
+;
 
-"sameBody" < true > [
+.test "sameBody" < true >
   resetStyles drop
   [ 1 rem padding ] rule className
   [ 1 rem padding ] rule className
   equal
-] ?
+;
 
-"oneTag" < true > [
+.test "oneTag" < true >
   resetStyles drop
   [ 1 rem padding ] rule drop
   [ 1 rem padding ] rule sheetOf
   dup "padding:1rem" contains
   swap "</style><style" contains not and
-] ?
+;
 
-"skipsSpare" < true > [
+.test "skipsSpare" < true >
   resetStyles drop
   [ 1 rem padding ] rule drop
   [ flexRow ] rule sheetOf
   dup "display:flex" contains
   swap "padding" contains not and
-] ?
+;
 
-"named" < true > [
+.test "named" < true >
   resetStyles drop
   [ flexRow ] rule dup className swap sheetOf swap "." swap concat contains
-] ?
+;
 
-"widened" < true > [
+.test "widened" < true >
   resetStyles drop
   [ [ 2 rem padding ] wide ] rule sheetOf
   < "@media (min-width: 40rem)" "padding:2rem" > pieces
-] ?
+;
 
-"faded" < true > [
+.test "faded" < true >
   resetStyles drop
   [ "from" [ 0 opacity ] frame "to" [ 1 opacity ] frame ] keyframes
   globalStyleTags swap over swap contains
   swap < "@keyframes" "from{opacity:0}" "to{opacity:1}" > pieces and
-] ?
+;
 
-"bodyRule" < true > [
+.test "bodyRule" < true >
   resetStyles drop
   "body" [ 0 px margin "Georgia, serif" fontFamily ] global drop
   globalStyleTags
   dup "body{margin:0px;font-family:Georgia, serif}" contains
   swap "data-css=\"g" contains and
-] ?
+;
 
-"globalSkippedInUsed" < true > [
+.test "globalSkippedInUsed" < true >
   resetStyles drop
   "body" [ 0 px margin ] global drop
   " body " usedStyleTags "margin" contains not
-] ?
+;
 
-"classNotGlobal" < true > [
+.test "classNotGlobal" < true >
   resetStyles drop
   [ flexRow ] rule drop globalStyleTags "" equal
-] ?
+;
 
-"rawProp" < true > [
+.test "rawProp" < true >
   resetStyles drop
   [ "scroll-snap-type" "x mandatory" declare ] rule sheetOf
   "scroll-snap-type:x mandatory" contains
-] ?
+;
 
-"nested" < true > [
+.test "nested" < true >
   resetStyles drop
   [ "span" [ 1 opacity ] child [ underline textDecoration ] focus ] rule sheetOf
   < " > span{opacity:1}" ":focus{text-decoration:underline}" > pieces
-] ?
+;
 
-"rest" < true > [
+.test "rest" < true >
   resetStyles drop
   [
     flexColumn 1 rem marginBottom 2 em paddingTop 3 pct paddingLeft
@@ -214,15 +197,15 @@
     "justify-content:flex-end"
     "border:1px dashed #e6e0d4"
   > pieces
-] ?
+;
 
-"cleared" < true > [
+.test "cleared" < true >
   resetStyles drop
   "body" [ 0 px margin ] global drop
   resetStyles drop globalStyleTags "" equal
-] ?
+;
 
-"fitted" < true > [
+.test "fitted" < true >
   resetStyles drop
   [
     100 vh minHeight auto margin baseline alignItems
@@ -236,9 +219,9 @@
     "[disabled]"
     "cursor:default"
   > pieces
-] ?
+;
 
-"extendedLayout" < true > [
+.test "extendedLayout" < true >
   resetStyles drop
   [
     grid "minmax(0, 1fr) auto" gridTemplateColumns
@@ -266,9 +249,9 @@
     ":disabled{opacity:0.5}"
     "[hidden]{display:none}"
   > pieces
-] ?
+;
 
-"cssVariablesAndCalc" < true > [
+.test "cssVariablesAndCalc" < true >
   resetStyles drop
   [
     "ink" "#222" hex colorCustomProp
@@ -286,16 +269,16 @@
     "width:calc(100% - 2rem)"
     "font-size:clamp(1rem, 2vw, 2rem)"
   > pieces
-] ?
+;
 
-"moduleStyleTagsIncludesSibling" < true > [
+.test "moduleStyleTagsIncludesSibling" < true >
   resetStyles drop
   [ 2 rem padding ] rule drop
   [ flexRow ] rule className moduleStyleTags
   < "display:flex" "padding:2rem" > pieces
-] ?
+;
 
-"editorialHelpers" < true > [
+.test "editorialHelpers" < true >
   resetStyles drop
   [
     65 ch maxWidth fitContent width 24 px lineHeightLength
@@ -317,4 +300,4 @@
     "text-underline-offset:0.15em"
     "::before{content:\"[+]\""
   > pieces
-] ?
+;
