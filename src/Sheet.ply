@@ -120,7 +120,7 @@
 
 '' Creates a unique, deterministic marker Class with no CSS declarations (for group / peer contexts).
 ..def marker ( Str -- Class )
-  sourceFile ":" concat swap concat hashStr "m" swap concat
+  "marker:" swap concat hashStr "m" swap concat
   emptyStyle Class
 ;
 

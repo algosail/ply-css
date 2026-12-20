@@ -1,6 +1,6 @@
 {
   "name": "@plylang/css",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "Typed scoped CSS-in-Ply with atomic rule extraction",
   "license": "MIT",
   "repository": {

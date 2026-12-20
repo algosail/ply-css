@@ -1,6 +1,6 @@
 // Minimal browser runtime for @plylang/css/Sheet.
 // In production builds, ply-kit extracts all CSS into static .css chunks at build time.
-// Islands in the browser only need deterministic FNV-1a class/keyframe names:
+// Islands in the browser only need deterministic FNV-1a class/keyframe/marker names:
 // no registry, no Error().stack sourceFile(), no CSS string retention, and global() is a no-op.
 
 const FNV_OFFSET = 0x811c9dc5
@@ -15,6 +15,16 @@ function hashStr(text) {
   return hash.toString(36)
 }
 
+function expandSelector(parentSel, template) {
+  if (parentSel.includes(",")) {
+    return parentSel
+      .split(",")
+      .map((part) => template.replaceAll("&", part.trim()))
+      .join(", ")
+  }
+  return template.replaceAll("&", parentSel)
+}
+
 function renderAt(prefix, items) {
   let decls = ""
   let nested = ""
@@ -24,35 +34,11 @@ function renderAt(prefix, items) {
       case "Prop":
         decls = decls === "" ? `${item.name}:${item.value}` : `${decls};${item.name}:${item.value}`
         break
-      case "Hover":
-        nested += renderAt(`${prefix}:hover`, item.value)
+      case "Nest":
+        nested += renderAt(expandSelector(prefix, item.template), item.body)
         break
-      case "Focus":
-        nested += renderAt(`${prefix}:focus`, item.value)
-        break
-      case "FocusVisible":
-        nested += renderAt(`${prefix}:focus-visible`, item.value)
-        break
-      case "Disabled":
-        nested += renderAt(`${prefix}:disabled`, item.value)
-        break
-      case "FirstChild":
-        nested += renderAt(`${prefix}:first-child`, item.value)
-        break
-      case "LastChild":
-        nested += renderAt(`${prefix}:last-child`, item.value)
-        break
-      case "Descendant":
-        nested += renderAt(`${prefix} ${item.selector}`, item.body)
-        break
-      case "Child":
-        nested += renderAt(`${prefix} > ${item.selector}`, item.body)
-        break
-      case "Media":
-        nested += `@media ${item.query}{${renderAt(prefix, item.body)}}`
-        break
-      case "HasAttr":
-        nested += renderAt(`${prefix}[${item.name}]`, item.body)
+      case "AtRule":
+        nested += `${item.header}{${renderAt(prefix, item.body)}}`
         break
     }
   }
@@ -72,8 +58,20 @@ function registerClass(body) {
   return Class(name, body)
 }
 
+export function toClass(body) {
+  return registerClass(body)
+}
+
+export function styleOf(cls) {
+  return cls.body
+}
+
 export function rule(fn) {
   return registerClass(fn([]))
+}
+
+export function marker(label) {
+  return Class("m" + hashStr("marker:" + label), [])
 }
 
 export function mergeClasses(a, b) {
