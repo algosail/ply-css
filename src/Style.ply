@@ -1,34 +1,51 @@
-'' Typed CSS property, pseudo-class, media query, and layout combinators over composable Style values.
+'' Typed CSS property, selector context, token, and layout combinators over composable Monoid Style values.
 
-.use "@plylang/prelude" append show concat ;
+.use "@plylang/prelude" append concat fold show equal ;
+.use "@plylang/maybe" Maybe Just Nothing ;
 .use "Value"
-  lengthText colorText borderStyleText alignText justifyText decorationText cursorText varName
-  Length Color Align Justify Decoration Cursor BorderStyle
+  lengthText colorText angleText timeText borderStyleText alignText justifyText decorationText
+  cursorText textTransformText verticalAlignText objectFitText overflowText borderCollapseText
+  transformText transformsText varName readNum
+  Length Color Angle Time Align Justify Decoration Cursor BorderStyle TextTransform VerticalAlign
+  ObjectFit Overflow BorderCollapse Transform Translate TranslateX TranslateY Scale Rotate
+  ColorToken LengthToken NumToken
 ;
 
-'' AST node for a CSS declaration, pseudo-class block, nested selector, media query, or attribute block.
+'' Unified AST node for CSS declarations, `&`-templated nested selectors, and `@`-rules.
 ..data StyleItem
   | Prop .name Str .value Str
-  | Hover (Array StyleItem)
-  | Focus (Array StyleItem)
-  | FocusVisible (Array StyleItem)
-  | Disabled (Array StyleItem)
-  | FirstChild (Array StyleItem)
-  | LastChild (Array StyleItem)
-  | Before (Array StyleItem)
-  | After (Array StyleItem)
-  | Descendant .selector Str .body (Array StyleItem)
-  | Child .selector Str .body (Array StyleItem)
-  | Media .query Str .body (Array StyleItem)
-  | HasAttr .name Str .body (Array StyleItem)
+  | Nest .template Str .body (Array StyleItem)
+  | AtRule .header Str .body (Array StyleItem)
 ;
 
-'' Ordered list of CSS style items composing a rule body.
+'' Ordered list of CSS style items composing a rule body (Array StyleItem is a Monoid).
 ..alias Style = (Array StyleItem) ;
+
+'' Pure composable selector and @-rule context used by `when` / `whenVal`.
+..data Ctx .selector Str .atRules (Array Str) ;
 
 '' Returns an empty style with no declarations.
 ..def emptyStyle ( -- Style ) <> ;
 
+'' Evaluates a style quotation into a pure reusable Style value.
+..def style ( ( Style -- Style ) -- Style ) emptyStyle swap call ;
+
+'' Mixes a pure Style value into the current style pipeline.
+..def mix ( Style Style -- Style ) concat ;
+
+'' Mixes an optional Maybe Style into the current style pipeline.
+..def mixMaybe ( Style ( Maybe Style ) -- Style )
+  Just -> Just>> concat,
+  Nothing -> drop
+;
+
+'' Conditionally applies a style quotation when the boolean flag is true.
+..def whenFlag ( Style Bool ( Style -- Style ) -- Style )
+  swap [ call ] [ drop ] if
+;
+
+' --------------------------------------------------------------------------------------------------
+' Core declarations and typed CSS tokens
 '' Adds a raw CSS property declaration (name under value).
 ..def declare ( Style Str Str -- Style ) Prop append ;
 
@@ -41,420 +58,356 @@
 '' Adds a CSS custom property with a Length value.
 ..def lengthCustomProp ( Style Str Length -- Style ) lengthText customProp ;
 
-'' Sets display: flex and flex-direction: row.
+'' Emits a Color value into a typed ColorToken (`--name: color`).
+..def setColor ( Style ColorToken Color -- Style ) [ name>> ] dip colorCustomProp ;
+
+'' Emits a Length value into a typed LengthToken (`--name: length`).
+..def setLength ( Style LengthToken Length -- Style ) [ name>> ] dip lengthCustomProp ;
+
+'' Emits a numeric value into a typed NumToken (`--name: num`).
+..def setNum ( Style NumToken Num -- Style ) [ name>> ] dip show customProp ;
+
+'' Sets opacity from a typed NumToken (`opacity: var(--name, fallback)`).
+..def opacityVar ( Style NumToken -- Style ) readNum "opacity" swap declare ;
+
+' --------------------------------------------------------------------------------------------------
+' Display, Box Sizing, and Layout
 ..def flexRow ( Style -- Style ) "display" "flex" declare "flex-direction" "row" declare ;
-
-'' Sets display: flex and flex-direction: column.
-..def flexColumn ( Style -- Style )
-  "display" "flex" declare "flex-direction" "column" declare
-;
-
-'' Sets flex-wrap: wrap.
+..def flexRowReverse ( Style -- Style ) "display" "flex" declare "flex-direction" "row-reverse" declare ;
+..def flexColumn ( Style -- Style ) "display" "flex" declare "flex-direction" "column" declare ;
+..def flexColumnReverse ( Style -- Style ) "display" "flex" declare "flex-direction" "column-reverse" declare ;
 ..def flexWrap ( Style -- Style ) "flex-wrap" "wrap" declare ;
-
-'' Sets flex-wrap: nowrap.
 ..def flexNowrap ( Style -- Style ) "flex-wrap" "nowrap" declare ;
-
-'' Sets display: block.
 ..def block ( Style -- Style ) "display" "block" declare ;
-
-'' Sets display: inline-block.
+..def inline ( Style -- Style ) "display" "inline" declare ;
 ..def inlineBlock ( Style -- Style ) "display" "inline-block" declare ;
-
-'' Sets display: inline-flex.
 ..def inlineFlex ( Style -- Style ) "display" "inline-flex" declare ;
-
-'' Sets display: grid.
 ..def grid ( Style -- Style ) "display" "grid" declare ;
-
-'' Sets display: contents.
+..def inlineGrid ( Style -- Style ) "display" "inline-grid" declare ;
 ..def displayContents ( Style -- Style ) "display" "contents" declare ;
-
-'' Sets display: none.
 ..def hidden ( Style -- Style ) "display" "none" declare ;
-
-'' Sets box-sizing: border-box.
+..def hiddenImportant ( Style -- Style ) "display" "none !important" declare ;
 ..def borderBox ( Style -- Style ) "box-sizing" "border-box" declare ;
+..def isolationIsolate ( Style -- Style ) "isolation" "isolate" declare ;
+..def visibilityHidden ( Style -- Style ) "visibility" "hidden" declare ;
+..def visibilityVisible ( Style -- Style ) "visibility" "visible" declare ;
 
-'' Sets the CSS flex shorthand property.
 ..def flex ( Style Str -- Style ) "flex" swap declare ;
-
-'' Sets flex-grow.
 ..def flexGrow ( Style Num -- Style ) show "flex-grow" swap declare ;
-
-'' Sets flex-shrink.
 ..def flexShrink ( Style Num -- Style ) show "flex-shrink" swap declare ;
+..def flexBasis ( Style Length -- Style ) "flex-basis" lengthDecl ;
+..def order ( Style Num -- Style ) show "order" swap declare ;
 
-'' Sets grid-template-columns.
 ..def gridTemplateColumns ( Style Str -- Style ) "grid-template-columns" swap declare ;
-
-'' Sets grid-template-rows.
 ..def gridTemplateRows ( Style Str -- Style ) "grid-template-rows" swap declare ;
-
-'' Sets grid-column.
+..def gridAutoColumns ( Style Str -- Style ) "grid-auto-columns" swap declare ;
+..def gridAutoRows ( Style Str -- Style ) "grid-auto-rows" swap declare ;
+..def gridAutoFlow ( Style Str -- Style ) "grid-auto-flow" swap declare ;
 ..def gridColumn ( Style Str -- Style ) "grid-column" swap declare ;
-
-'' Sets grid-row.
 ..def gridRow ( Style Str -- Style ) "grid-row" swap declare ;
-
-'' Sets grid-area.
 ..def gridArea ( Style Str -- Style ) "grid-area" swap declare ;
 
-'' Sets align-items.
 ..def alignItems ( Style Align -- Style ) alignText "align-items" swap declare ;
-
-'' Sets align-self.
 ..def alignSelf ( Style Align -- Style ) alignText "align-self" swap declare ;
-
-'' Sets justify-content.
+..def alignContent ( Style Justify -- Style ) justifyText "align-content" swap declare ;
 ..def justifyContent ( Style Justify -- Style ) justifyText "justify-content" swap declare ;
-
-'' Sets justify-self.
 ..def justifySelf ( Style Justify -- Style ) justifyText "justify-self" swap declare ;
+..def justifyItems ( Style Align -- Style ) alignText "justify-items" swap declare ;
+..def placeItems ( Style Align -- Style ) alignText "place-items" swap declare ;
+..def placeContent ( Style Justify -- Style ) justifyText "place-content" swap declare ;
+..def placeSelf ( Style Align -- Style ) alignText "place-self" swap declare ;
 
+' --------------------------------------------------------------------------------------------------
+' Spacing and Sizing
 .def lengthDecl ( Style Length Str -- Style ) [ lengthText ] dip swap declare ;
 
-'' Sets gap.
 ..def gap ( Style Length -- Style ) "gap" lengthDecl ;
-
-'' Sets row-gap.
 ..def rowGap ( Style Length -- Style ) "row-gap" lengthDecl ;
-
-'' Sets column-gap.
 ..def columnGap ( Style Length -- Style ) "column-gap" lengthDecl ;
 
-'' Sets padding on all four sides.
 ..def padding ( Style Length -- Style ) "padding" lengthDecl ;
-
-'' Sets padding-left and padding-right to the same length.
 ..def paddingX ( Style Length -- Style )
   dup [ "padding-left" lengthDecl ] dip "padding-right" lengthDecl
 ;
-
-'' Sets padding-top and padding-bottom to the same length.
 ..def paddingY ( Style Length -- Style )
   dup [ "padding-top" lengthDecl ] dip "padding-bottom" lengthDecl
 ;
-
 .def pairLen ( Length Length -- Str ) [ lengthText ] bia swap " " rot concat concat ;
-
-'' Sets padding shorthand: vertical (Y) first, then horizontal (X).
 ..def paddingYX ( Style Length Length -- Style ) pairLen "padding" swap declare ;
-
-'' Sets padding-top.
 ..def paddingTop ( Style Length -- Style ) "padding-top" lengthDecl ;
-
-'' Sets padding-right.
 ..def paddingRight ( Style Length -- Style ) "padding-right" lengthDecl ;
-
-'' Sets padding-bottom.
 ..def paddingBottom ( Style Length -- Style ) "padding-bottom" lengthDecl ;
-
-'' Sets padding-left.
 ..def paddingLeft ( Style Length -- Style ) "padding-left" lengthDecl ;
 
-'' Sets margin on all four sides.
 ..def margin ( Style Length -- Style ) "margin" lengthDecl ;
-
-'' Sets margin-left and margin-right to the same length.
 ..def marginX ( Style Length -- Style )
   dup [ "margin-left" lengthDecl ] dip "margin-right" lengthDecl
 ;
-
-'' Sets margin-top and margin-bottom to the same length.
 ..def marginY ( Style Length -- Style )
   dup [ "margin-top" lengthDecl ] dip "margin-bottom" lengthDecl
 ;
-
-'' Sets margin shorthand: vertical (Y) first, then horizontal (X).
 ..def marginYX ( Style Length Length -- Style ) pairLen "margin" swap declare ;
-
-'' Sets margin-top.
 ..def marginTop ( Style Length -- Style ) "margin-top" lengthDecl ;
-
-'' Sets margin-right.
 ..def marginRight ( Style Length -- Style ) "margin-right" lengthDecl ;
-
-'' Sets margin-bottom.
 ..def marginBottom ( Style Length -- Style ) "margin-bottom" lengthDecl ;
-
-'' Sets margin-left.
 ..def marginLeft ( Style Length -- Style ) "margin-left" lengthDecl ;
 
-'' Sets the foreground text color.
+..def width ( Style Length -- Style ) "width" lengthDecl ;
+..def maxWidth ( Style Length -- Style ) "max-width" lengthDecl ;
+..def minWidth ( Style Length -- Style ) "min-width" lengthDecl ;
+..def height ( Style Length -- Style ) "height" lengthDecl ;
+..def maxHeight ( Style Length -- Style ) "max-height" lengthDecl ;
+..def minHeight ( Style Length -- Style ) "min-height" lengthDecl ;
+..def boxSize ( Style Length -- Style ) dup [ width ] dip height ;
+..def aspectRatio ( Style Str -- Style ) "aspect-ratio" swap declare ;
+..def objectFit ( Style ObjectFit -- Style ) objectFitText "object-fit" swap declare ;
+..def objectPosition ( Style Str -- Style ) "object-position" swap declare ;
+
+' --------------------------------------------------------------------------------------------------
+' Color, Background, and SVG
 ..def color ( Style Color -- Style ) colorText "color" swap declare ;
-
-'' Sets the background color.
 ..def background ( Style Color -- Style ) colorText "background" swap declare ;
-
-'' Sets background: none.
 ..def backgroundNone ( Style -- Style ) "background" "none" declare ;
+..def backgroundImage ( Style Str -- Style ) "background-image" swap declare ;
+..def backgroundSize ( Style Str -- Style ) "background-size" swap declare ;
+..def backgroundPosition ( Style Str -- Style ) "background-position" swap declare ;
+..def backgroundRepeat ( Style Str -- Style ) "background-repeat" swap declare ;
+..def accentColor ( Style Color -- Style ) colorText "accent-color" swap declare ;
+..def caretColor ( Style Color -- Style ) colorText "caret-color" swap declare ;
+..def fill ( Style Color -- Style ) colorText "fill" swap declare ;
+..def stroke ( Style Color -- Style ) colorText "stroke" swap declare ;
+..def strokeWidth ( Style Length -- Style ) "stroke-width" lengthDecl ;
 
-'' Sets font: inherit.
+' --------------------------------------------------------------------------------------------------
+' Typography
 ..def fontInherit ( Style -- Style ) "font" "inherit" declare ;
-
-'' Sets font-family.
 ..def fontFamily ( Style Str -- Style ) "font-family" swap declare ;
-
-'' Sets font-size.
 ..def fontSize ( Style Length -- Style ) "font-size" lengthDecl ;
-
-'' Sets numeric font-weight.
 ..def fontWeight ( Style Num -- Style ) show "font-weight" swap declare ;
-
-'' Sets font-style: italic.
 ..def italic ( Style -- Style ) "font-style" "italic" declare ;
-
-'' Sets font-style: normal.
 ..def fontNormal ( Style -- Style ) "font-style" "normal" declare ;
-
-'' Sets letter-spacing.
+..def fontAntialiased ( Style -- Style )
+  "-webkit-font-smoothing" "antialiased" declare
+  "-moz-osx-font-smoothing" "grayscale" declare
+;
 ..def letterSpacing ( Style Length -- Style ) "letter-spacing" lengthDecl ;
+..def lineHeight ( Style Num -- Style ) show "line-height" swap declare ;
+..def lineHeightLength ( Style Length -- Style ) "line-height" lengthDecl ;
 
-'' Sets border-radius.
-..def borderRadius ( Style Length -- Style ) lengthText "border-radius" swap declare ;
+..def textDecoration ( Style Decoration -- Style )
+  decorationText "text-decoration" swap declare
+;
+..def textDecorationColor ( Style Color -- Style )
+  colorText "text-decoration-color" swap declare
+;
+..def textDecorationThickness ( Style Length -- Style )
+  "text-decoration-thickness" lengthDecl
+;
+..def textUnderlineOffset ( Style Length -- Style ) "text-underline-offset" lengthDecl ;
 
+..def textLeft ( Style -- Style ) "text-align" "left" declare ;
+..def textCenter ( Style -- Style ) "text-align" "center" declare ;
+..def textRight ( Style -- Style ) "text-align" "right" declare ;
+..def textTransform ( Style TextTransform -- Style )
+  textTransformText "text-transform" swap declare
+;
+..def uppercase ( Style -- Style ) "text-transform" "uppercase" declare ;
+..def lowercase ( Style -- Style ) "text-transform" "lowercase" declare ;
+..def capitalize ( Style -- Style ) "text-transform" "capitalize" declare ;
+..def textTransformNone ( Style -- Style ) "text-transform" "none" declare ;
+..def tabularNums ( Style -- Style ) "font-variant-numeric" "tabular-nums" declare ;
+..def verticalAlign ( Style VerticalAlign -- Style )
+  verticalAlignText "vertical-align" swap declare
+;
+..def textOverflowEllipsis ( Style -- Style ) "text-overflow" "ellipsis" declare ;
+..def truncate ( Style -- Style )
+  "overflow" "hidden" declare
+  "text-overflow" "ellipsis" declare
+  "white-space" "nowrap" declare
+;
+..def wordBreak ( Style Str -- Style ) "word-break" swap declare ;
+..def overflowWrap ( Style Str -- Style ) "overflow-wrap" swap declare ;
+..def whiteSpace ( Style Str -- Style ) "white-space" swap declare ;
+..def textWrap ( Style Str -- Style ) "text-wrap" swap declare ;
+
+' --------------------------------------------------------------------------------------------------
+' Borders, Outline, Tables, and Effects
 .def joinSpace ( Str Str -- Str ) swap " " rot concat concat ;
 
 .def borderValue ( Length BorderStyle Color -- Str )
   [ lengthText ] dip2 [ borderStyleText ] dip colorText joinSpace joinSpace
 ;
 
-'' Sets border (width, style, color) on all four sides.
+..def borderRadius ( Style Length -- Style ) "border-radius" lengthDecl ;
+..def borderTopLeftRadius ( Style Length -- Style ) "border-top-left-radius" lengthDecl ;
+..def borderTopRightRadius ( Style Length -- Style ) "border-top-right-radius" lengthDecl ;
+..def borderBottomRightRadius ( Style Length -- Style ) "border-bottom-right-radius" lengthDecl ;
+..def borderBottomLeftRadius ( Style Length -- Style ) "border-bottom-left-radius" lengthDecl ;
+
 ..def border ( Style Length BorderStyle Color -- Style ) borderValue "border" swap declare ;
-
-'' Sets border-top (width, style, color).
-..def borderTop ( Style Length BorderStyle Color -- Style )
-  borderValue "border-top" swap declare
-;
-
-'' Sets border-right (width, style, color).
-..def borderRight ( Style Length BorderStyle Color -- Style )
-  borderValue "border-right" swap declare
-;
-
-'' Sets border-bottom (width, style, color).
-..def borderBottom ( Style Length BorderStyle Color -- Style )
-  borderValue "border-bottom" swap declare
-;
-
-'' Sets border-left (width, style, color).
-..def borderLeft ( Style Length BorderStyle Color -- Style )
-  borderValue "border-left" swap declare
-;
-
-'' Sets border: 0.
+..def borderTop ( Style Length BorderStyle Color -- Style ) borderValue "border-top" swap declare ;
+..def borderRight ( Style Length BorderStyle Color -- Style ) borderValue "border-right" swap declare ;
+..def borderBottom ( Style Length BorderStyle Color -- Style ) borderValue "border-bottom" swap declare ;
+..def borderLeft ( Style Length BorderStyle Color -- Style ) borderValue "border-left" swap declare ;
 ..def borderNone ( Style -- Style ) "border" "0" declare ;
-
-'' Sets border-color.
+..def borderTopNone ( Style -- Style ) "border-top" "none" declare ;
+..def borderRightNone ( Style -- Style ) "border-right" "none" declare ;
+..def borderBottomNone ( Style -- Style ) "border-bottom" "none" declare ;
+..def borderLeftNone ( Style -- Style ) "border-left" "none" declare ;
 ..def borderColor ( Style Color -- Style ) colorText "border-color" swap declare ;
-
-'' Sets border-top-color.
 ..def borderTopColor ( Style Color -- Style ) colorText "border-top-color" swap declare ;
-
-'' Sets border-bottom-color.
-..def borderBottomColor ( Style Color -- Style )
-  colorText "border-bottom-color" swap declare
+..def borderRightColor ( Style Color -- Style ) colorText "border-right-color" swap declare ;
+..def borderBottomColor ( Style Color -- Style ) colorText "border-bottom-color" swap declare ;
+..def borderLeftColor ( Style Color -- Style ) colorText "border-left-color" swap declare ;
+..def borderCollapse ( Style BorderCollapse -- Style )
+  borderCollapseText "border-collapse" swap declare
 ;
+..def borderSpacing ( Style Length -- Style ) "border-spacing" lengthDecl ;
 
-'' Sets outline (width, style, color).
-..def outline ( Style Length BorderStyle Color -- Style )
-  borderValue "outline" swap declare
-;
-
-'' Sets outline-offset.
+..def outline ( Style Length BorderStyle Color -- Style ) borderValue "outline" swap declare ;
 ..def outlineOffset ( Style Length -- Style ) "outline-offset" lengthDecl ;
-
-'' Sets outline: none.
 ..def outlineNone ( Style -- Style ) "outline" "none" declare ;
-
-'' Sets list-style: none.
 ..def listNone ( Style -- Style ) "list-style" "none" declare ;
-
-'' Sets box-shadow.
 ..def boxShadow ( Style Str -- Style ) "box-shadow" swap declare ;
-
-'' Sets text-decoration.
-..def textDecoration ( Style Decoration -- Style )
-  decorationText "text-decoration" swap declare
-;
-
-'' Sets text-underline-offset.
-..def textUnderlineOffset ( Style Length -- Style ) "text-underline-offset" lengthDecl ;
-
-'' Sets text-align: left.
-..def textLeft ( Style -- Style ) "text-align" "left" declare ;
-
-'' Sets text-align: center.
-..def textCenter ( Style -- Style ) "text-align" "center" declare ;
-
-'' Sets text-align: right.
-..def textRight ( Style -- Style ) "text-align" "right" declare ;
-
-'' Sets text-transform: uppercase.
-..def uppercase ( Style -- Style ) "text-transform" "uppercase" declare ;
-
-'' Sets font-variant-numeric: tabular-nums.
-..def tabularNums ( Style -- Style ) "font-variant-numeric" "tabular-nums" declare ;
-
-'' Sets opacity.
 ..def opacity ( Style Num -- Style ) show "opacity" swap declare ;
-
-'' Sets unitless line-height.
-..def lineHeight ( Style Num -- Style ) show "line-height" swap declare ;
-
-'' Sets line-height as a Length (e.g. 24 px lineHeightLength).
-..def lineHeightLength ( Style Length -- Style ) "line-height" lengthDecl ;
-
-'' Sets z-index.
 ..def zIndex ( Style Num -- Style ) show "z-index" swap declare ;
-
-'' Sets cursor.
 ..def cursor ( Style Cursor -- Style ) cursorText "cursor" swap declare ;
-
-'' Sets CSS transition.
 ..def transition ( Style Str -- Style ) "transition" swap declare ;
-
-'' Sets pointer-events: none.
+..def transitionDuration ( Style Time -- Style ) timeText "transition-duration" swap declare ;
+..def animation ( Style Str -- Style ) "animation" swap declare ;
+..def transform ( Style Transform -- Style ) transformText "transform" swap declare ;
+..def transforms ( Style ( Array Transform ) -- Style ) transformsText "transform" swap declare ;
+..def translate ( Style Length Length -- Style ) Translate transform ;
+..def translateX ( Style Length -- Style ) TranslateX transform ;
+..def translateY ( Style Length -- Style ) TranslateY transform ;
+..def scale ( Style Num -- Style ) Scale transform ;
+..def rotate ( Style Angle -- Style ) Rotate transform ;
+..def transformOrigin ( Style Str -- Style ) "transform-origin" swap declare ;
+..def filterCss ( Style Str -- Style ) "filter" swap declare ;
+..def backdropFilter ( Style Str -- Style ) "backdrop-filter" swap declare ;
+..def mixBlendMode ( Style Str -- Style ) "mix-blend-mode" swap declare ;
+..def willChange ( Style Str -- Style ) "will-change" swap declare ;
 ..def pointerEventsNone ( Style -- Style ) "pointer-events" "none" declare ;
-
-'' Sets user-select: none.
+..def pointerEventsAuto ( Style -- Style ) "pointer-events" "auto" declare ;
 ..def userSelectNone ( Style -- Style ) "user-select" "none" declare ;
-
-'' Sets appearance: none.
+..def userSelectAuto ( Style -- Style ) "user-select" "auto" declare ;
+..def userSelectAll ( Style -- Style ) "user-select" "all" declare ;
 ..def appearanceNone ( Style -- Style ) "appearance" "none" declare ;
-
-'' Sets resize: vertical.
+..def resizeNone ( Style -- Style ) "resize" "none" declare ;
 ..def resizeVertical ( Style -- Style ) "resize" "vertical" declare ;
-
-'' Sets CSS content property (for ::before / ::after pseudo-elements).
+..def resizeBoth ( Style -- Style ) "resize" "both" declare ;
+..def touchAction ( Style Str -- Style ) "touch-action" swap declare ;
 ..def content ( Style Str -- Style ) "content" swap declare ;
 
-'' Sets width.
-..def width ( Style Length -- Style ) "width" lengthDecl ;
-
-'' Sets max-width.
-..def maxWidth ( Style Length -- Style ) "max-width" lengthDecl ;
-
-'' Sets min-width.
-..def minWidth ( Style Length -- Style ) "min-width" lengthDecl ;
-
-'' Sets height.
-..def height ( Style Length -- Style ) "height" lengthDecl ;
-
-'' Sets max-height.
-..def maxHeight ( Style Length -- Style ) "max-height" lengthDecl ;
-
-'' Sets min-height.
-..def minHeight ( Style Length -- Style ) "min-height" lengthDecl ;
-
-'' Sets position: static.
+' --------------------------------------------------------------------------------------------------
+' Positioning, Overflow, Scrolling, and Container Queries
 ..def positionStatic ( Style -- Style ) "position" "static" declare ;
-
-'' Sets position: relative.
 ..def relative ( Style -- Style ) "position" "relative" declare ;
-
-'' Sets position: absolute.
 ..def absolute ( Style -- Style ) "position" "absolute" declare ;
-
-'' Sets position: fixed.
 ..def fixed ( Style -- Style ) "position" "fixed" declare ;
-
-'' Sets position: sticky.
 ..def sticky ( Style -- Style ) "position" "sticky" declare ;
-
-'' Sets inset on all four edges.
 ..def inset ( Style Length -- Style ) "inset" lengthDecl ;
-
-'' Sets top offset.
+..def insetX ( Style Length -- Style ) dup [ left ] dip right ;
+..def insetY ( Style Length -- Style ) dup [ top ] dip bottom ;
 ..def top ( Style Length -- Style ) "top" lengthDecl ;
-
-'' Sets right offset.
 ..def right ( Style Length -- Style ) "right" lengthDecl ;
-
-'' Sets bottom offset.
 ..def bottom ( Style Length -- Style ) "bottom" lengthDecl ;
-
-'' Sets left offset.
 ..def left ( Style Length -- Style ) "left" lengthDecl ;
 
-'' Sets overflow: auto.
+..def overflow ( Style Overflow -- Style ) overflowText "overflow" swap declare ;
+..def overflowX ( Style Overflow -- Style ) overflowText "overflow-x" swap declare ;
+..def overflowY ( Style Overflow -- Style ) overflowText "overflow-y" swap declare ;
 ..def overflowAuto ( Style -- Style ) "overflow" "auto" declare ;
-
-'' Sets overflow: hidden.
 ..def overflowHidden ( Style -- Style ) "overflow" "hidden" declare ;
-
-'' Sets overflow-x: auto.
 ..def overflowXAuto ( Style -- Style ) "overflow-x" "auto" declare ;
-
-'' Sets overflow-x: clip.
 ..def overflowXClip ( Style -- Style ) "overflow-x" "clip" declare ;
+..def overflowYAuto ( Style -- Style ) "overflow-y" "auto" declare ;
+..def overflowYHidden ( Style -- Style ) "overflow-y" "hidden" declare ;
 
-'' Sets overflow-wrap.
-..def overflowWrap ( Style Str -- Style ) "overflow-wrap" swap declare ;
+..def scrollMargin ( Style Length -- Style ) "scroll-margin" lengthDecl ;
+..def scrollMarginTop ( Style Length -- Style ) "scroll-margin-top" lengthDecl ;
+..def scrollPadding ( Style Length -- Style ) "scroll-padding" lengthDecl ;
+..def scrollPaddingTop ( Style Length -- Style ) "scroll-padding-top" lengthDecl ;
+..def scrollSmooth ( Style -- Style ) "scroll-behavior" "smooth" declare ;
+..def scrollSnapType ( Style Str -- Style ) "scroll-snap-type" swap declare ;
+..def scrollSnapAlign ( Style Str -- Style ) "scroll-snap-align" swap declare ;
+..def overscrollBehavior ( Style Str -- Style ) "overscroll-behavior" swap declare ;
 
-'' Sets white-space.
-..def whiteSpace ( Style Str -- Style ) "white-space" swap declare ;
+..def containerType ( Style Str -- Style ) "container-type" swap declare ;
+..def containerName ( Style Str -- Style ) "container-name" swap declare ;
 
-'' Sets text-wrap.
-..def textWrap ( Style Str -- Style ) "text-wrap" swap declare ;
-
-'' Nested :hover pseudo-class style block.
-..def hover ( Style ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call Hover append
+' --------------------------------------------------------------------------------------------------
+' Nesting, Pseudo-Classes, Pseudo-Elements, Attributes, @-Rules, and Ctx Application
+'' Nests a style block under an `&`-templated selector (e.g. `"&:hover"`, `".card:hover &"`).
+..def nest ( Style Str ( Style -- Style ) -- Style )
+  [ emptyStyle swap call ] call Nest append
 ;
 
-'' Nested :focus pseudo-class style block.
-..def focus ( Style ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call Focus append
+'' Wraps a style block inside an `@`-rule header (e.g. `"@media (max-width: 720px)"`).
+..def atRule ( Style Str ( Style -- Style ) -- Style )
+  [ emptyStyle swap call ] call AtRule append
 ;
 
-'' Nested :focus-visible pseudo-class style block.
-..def focusVisible ( Style ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call FocusVisible append
+.def wrapAtRule ( ( Array StyleItem ) Str -- ( Array StyleItem ) )
+  swap AtRule <> swap append
 ;
 
-'' Nested :disabled pseudo-class style block.
-..def disabled ( Style ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call Disabled append
+'' Applies a pure Style value under a composed Ctx (`selector` + any `@media`/`@container`/`@supports`).
+..def whenVal ( Style Ctx Style -- Style )
+  over selector>>
+  dup "&" equal
+  [ drop ]
+  [ swap Nest <> swap append ]
+  if
+  swap atRules>> swap [ wrapAtRule ] fold
+  concat
 ;
 
-'' Nested :first-child pseudo-class style block.
-..def firstChild ( Style ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call FirstChild append
+'' Applies a style quotation under a composed Ctx (`S/self S/hover [ ... ] S/when`).
+..def when ( Style Ctx ( Style -- Style ) -- Style )
+  style whenVal
 ;
 
-'' Nested :last-child pseudo-class style block.
-..def lastChild ( Style ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call LastChild append
-;
+..def hover ( Style ( Style -- Style ) -- Style ) "&:hover" swap nest ;
+..def focus ( Style ( Style -- Style ) -- Style ) "&:focus" swap nest ;
+..def focusVisible ( Style ( Style -- Style ) -- Style ) "&:focus-visible" swap nest ;
+..def focusWithin ( Style ( Style -- Style ) -- Style ) "&:focus-within" swap nest ;
+..def active ( Style ( Style -- Style ) -- Style ) "&:active" swap nest ;
+..def checked ( Style ( Style -- Style ) -- Style ) "&:checked" swap nest ;
+..def disabled ( Style ( Style -- Style ) -- Style ) "&:disabled" swap nest ;
+..def open ( Style ( Style -- Style ) -- Style ) "&[open]" swap nest ;
+..def firstChild ( Style ( Style -- Style ) -- Style ) "&:first-child" swap nest ;
+..def lastChild ( Style ( Style -- Style ) -- Style ) "&:last-child" swap nest ;
+..def before ( Style ( Style -- Style ) -- Style ) "&::before" swap nest ;
+..def after ( Style ( Style -- Style ) -- Style ) "&::after" swap nest ;
+..def placeholder ( Style ( Style -- Style ) -- Style ) "&::placeholder" swap nest ;
+..def selection ( Style ( Style -- Style ) -- Style ) "&::selection" swap nest ;
+..def markerPseudo ( Style ( Style -- Style ) -- Style ) "&::marker" swap nest ;
 
-'' Nested ::before pseudo-element style block.
-..def before ( Style ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call Before append
-;
-
-'' Nested ::after pseudo-element style block.
-..def after ( Style ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call After append
-;
-
-'' Nested descendant selector (A B).
 ..def descendant ( Style Str ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call Descendant append
+  [ "& " swap concat ] dip nest
 ;
 
-'' Nested direct child selector (A > B).
 ..def child ( Style Str ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call Child append
+  [ "& > " swap concat ] dip nest
 ;
 
-'' Nested @media query block.
-..def media ( Style Str ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call Media append
-;
-
-'' Nested attribute state selector ([name]).
 ..def hasAttr ( Style Str ( Style -- Style ) -- Style )
-  [ emptyStyle swap call ] call HasAttr append
+  [ "&[" swap concat "]" concat ] dip nest
+;
+
+..def attrEq ( Style Str Str ( Style -- Style ) -- Style )
+  [ [ "&[" swap concat "=\"" concat ] dip concat "\"]" concat ] dip nest
+;
+
+..def media ( Style Str ( Style -- Style ) -- Style )
+  [ "@media " swap concat ] dip atRule
+;
+
+..def container ( Style Str ( Style -- Style ) -- Style )
+  [ "@container " swap concat ] dip atRule
+;
+
+..def supports ( Style Str ( Style -- Style ) -- Style )
+  [ "@supports " swap concat ] dip atRule
 ;

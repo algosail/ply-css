@@ -1,0 +1,118 @@
+'' Concatenative CSS selector and @-rule context algebra (`Ctx`).
+'' Import qualified as `.use "@plylang/css/Sel" .Sel ;` and apply via `S/when` or `S/whenVal`.
+
+.use "@plylang/prelude" concat append ;
+..use "Style" Ctx when whenVal ;
+.use "Sheet" Class className ;
+
+.def appendSel ( Ctx Str -- Ctx ) over selector>> swap concat >>selector ;
+
+.def pushAt ( Ctx Str -- Ctx ) over atRules>> swap append >>atRules ;
+
+.def combineCtx ( Ctx Ctx Str -- Ctx )
+  [ over selector>> ] dip concat
+  over selector>> concat
+  [ [ atRules>> ] [ atRules>> ] bis concat ] dip
+  swap Ctx
+;
+
+' --------------------------------------------------------------------------------------------------
+' Origins
+'' Current element selector (`&`).
+..def self ( -- Ctx ) "&" <> Ctx ;
+
+'' Selector targeting a registered Class (`.c...`).
+..def of ( Class -- Ctx ) className "." swap concat <> Ctx ;
+
+'' Selector targeting an HTML tag or raw selector fragment (e.g. `"a"`, `"input"`).
+..def tag ( Str -- Ctx ) <> Ctx ;
+
+' --------------------------------------------------------------------------------------------------
+' Pseudo-classes and pseudo-elements (Ctx -- Ctx)
+..def hover ( Ctx -- Ctx ) ":hover" appendSel ;
+..def focus ( Ctx -- Ctx ) ":focus" appendSel ;
+..def focusVisible ( Ctx -- Ctx ) ":focus-visible" appendSel ;
+..def focusWithin ( Ctx -- Ctx ) ":focus-within" appendSel ;
+..def active ( Ctx -- Ctx ) ":active" appendSel ;
+..def checked ( Ctx -- Ctx ) ":checked" appendSel ;
+..def disabled ( Ctx -- Ctx ) ":disabled" appendSel ;
+..def open ( Ctx -- Ctx ) "[open]" appendSel ;
+..def empty ( Ctx -- Ctx ) ":empty" appendSel ;
+..def valid ( Ctx -- Ctx ) ":valid" appendSel ;
+..def invalid ( Ctx -- Ctx ) ":invalid" appendSel ;
+..def readOnly ( Ctx -- Ctx ) ":read-only" appendSel ;
+..def placeholderShown ( Ctx -- Ctx ) ":placeholder-shown" appendSel ;
+..def firstChild ( Ctx -- Ctx ) ":first-child" appendSel ;
+..def lastChild ( Ctx -- Ctx ) ":last-child" appendSel ;
+..def nthChild ( Ctx Str -- Ctx ) ":nth-child(" swap concat ")" concat appendSel ;
+
+..def before ( Ctx -- Ctx ) "::before" appendSel ;
+..def after ( Ctx -- Ctx ) "::after" appendSel ;
+..def placeholder ( Ctx -- Ctx ) "::placeholder" appendSel ;
+..def selection ( Ctx -- Ctx ) "::selection" appendSel ;
+..def marker ( Ctx -- Ctx ) "::marker" appendSel ;
+
+'' Attribute presence selector (`[name]`).
+..def attr ( Ctx Str -- Ctx ) "[" swap concat "]" concat appendSel ;
+
+'' Attribute value selector (`[name="value"]`).
+..def attrEq ( Ctx Str Str -- Ctx )
+  [ "[" swap concat "=\"" concat ] dip concat "\"]" concat appendSel
+;
+
+' --------------------------------------------------------------------------------------------------
+' Relational combinators: bottom-up (child reacts to ancestor / parent / sibling)
+'' Descendant of context (`P &`, e.g. `card Sel/of Sel/hover Sel/in`).
+..def in ( Ctx -- Ctx ) " &" appendSel ;
+
+'' Direct child of context (`P > &`, e.g. `details Sel/of Sel/open Sel/direct`).
+..def direct ( Ctx -- Ctx ) " > &" appendSel ;
+
+'' General sibling after context (`P ~ &`, e.g. `check Sel/of Sel/checked Sel/peer`).
+..def peer ( Ctx -- Ctx ) " ~ &" appendSel ;
+
+'' Adjacent sibling immediately after context (`P + &`).
+..def next ( Ctx -- Ctx ) " + &" appendSel ;
+
+' --------------------------------------------------------------------------------------------------
+' Relational combinators: top-down (parent targets descendant / child / sibling)
+'' Descendant target (`A B`, e.g. `Sel/self Sel/hover arrow Sel/of Sel/to`).
+..def to ( Ctx Ctx -- Ctx ) " " combineCtx ;
+
+'' Direct child target (`A > B`).
+..def toDirect ( Ctx Ctx -- Ctx ) " > " combineCtx ;
+
+'' General sibling target (`A ~ B`).
+..def toPeer ( Ctx Ctx -- Ctx ) " ~ " combineCtx ;
+
+'' Adjacent sibling target (`A + B`).
+..def toNext ( Ctx Ctx -- Ctx ) " + " combineCtx ;
+
+'' Selector list (`A, B`).
+..def orSel ( Ctx Ctx -- Ctx ) ", " combineCtx ;
+
+' --------------------------------------------------------------------------------------------------
+' Functional pseudo-classes (:not, :has)
+'' Negation (`A:not(...)`, e.g. `Sel/self [ Sel/disabled ] Sel/not`).
+..def not ( Ctx ( Ctx -- Ctx ) -- Ctx )
+  "" <> Ctx swap call
+  selector>> ":not(" swap concat ")" concat appendSel
+;
+
+'' Relational `:has(...)` (`A:has(B)`, e.g. `Sel/self input Sel/of Sel/invalid Sel/has`).
+..def has ( Ctx Ctx -- Ctx )
+  [ selector>> ":has(" swap concat ")" concat ] [ atRules>> ] bi
+  [ over selector>> swap concat >>selector ] dip
+  [ dup atRules>> ] dip concat >>atRules
+;
+
+' --------------------------------------------------------------------------------------------------
+' @-rule wrappers (Ctx Str -- Ctx)
+'' Attaches a `@media` query to the context.
+..def media ( Ctx Str -- Ctx ) "@media " swap concat pushAt ;
+
+'' Attaches a `@container` query to the context.
+..def container ( Ctx Str -- Ctx ) "@container " swap concat pushAt ;
+
+'' Attaches a `@supports` condition to the context.
+..def supports ( Ctx Str -- Ctx ) "@supports " swap concat pushAt ;

@@ -1,37 +1,91 @@
-'' Typed CSS-in-Ply: values, style combinators, hashed classes, keyframes, and SSR style tags.
+'' Typed CSS-in-Ply: values, style combinators, Monoid Style, Ctx pipelines, tokens, hashed classes, keyframes, and SSR style tags.
 
 ..use "Value"
-  Length Px Rem Em Ch Pct Vh Vw Auto Zero FitContent Calc Clamp LengthVar Color Hex Transparent
-  CurrentColor ColorVar Align AlignStart AlignCenter AlignEnd Stretch Baseline Justify
-  JustifyStart JustifyCenter JustifyEnd SpaceBetween SpaceAround SpaceEvenly Decoration
-  DecorationNone DecorationUnderline Cursor CursorPointer CursorDefault BorderStyle Solid Dashed
-  Dotted px rem em ch pct vh vw auto zero fitContent calc clamp lengthVar hex transparent
-  currentColor colorVar alignStart alignCenter alignEnd stretch baseline spaceBetween
-  spaceAround spaceEvenly justifyStart justifyCenter justifyEnd decorationNone underline
-  cursorPointer cursorDefault solid dashed dotted
+  Length Px Rem Em Ch Pct Vh Vw Dvh Svh Lvh Vmin Vmax Fr Auto Zero FitContent MinContent MaxContent
+  Calc Clamp MinLen MaxLen LengthVar LengthVarDefault
+  Color Hex Transparent CurrentColor Rgb Rgba Hsl Hsla Oklch Oklcha ColorMix ColorVar ColorVarDefault
+  Angle Deg Turn Rad Time Ms Sec
+  Align AlignStart AlignCenter AlignEnd Stretch Baseline
+  Justify JustifyStart JustifyCenter JustifyEnd SpaceBetween SpaceAround SpaceEvenly
+  Decoration DecorationNone DecorationUnderline DecorationLineThrough DecorationOverline
+  Cursor CursorPointer CursorDefault CursorNotAllowed CursorText CursorGrab CursorGrabbing
+  CursorMove CursorWait CursorNone
+  BorderStyle Solid Dashed Dotted BorderStyleNone
+  TextTransform TtNone TtUppercase TtLowercase TtCapitalize
+  VerticalAlign VTop VMiddle VBottom VBaseline VSub VSuper
+  ObjectFit FitCover FitContain FitFill FitNone FitScaleDown
+  Overflow OvVisible OvHidden OvClip OvScroll OvAuto
+  BorderCollapse Collapse Separate
+  Transform Translate TranslateX TranslateY Scale ScaleXY Rotate SkewX SkewY
+  ColorToken LengthToken NumToken
+  px rem em ch pct vh vw dvh svh lvh vmin vmax fr auto zero fitContent minContent maxContent
+  calc clamp minLen maxLen lengthVar
+  hex transparent currentColor rgb rgba hsl hsla oklch oklcha colorMix colorVar
+  deg turn rad ms sec
+  alignStart alignCenter alignEnd stretch baseline
+  spaceBetween spaceAround spaceEvenly justifyStart justifyCenter justifyEnd
+  decorationNone underline lineThrough overline
+  cursorPointer cursorDefault cursorNotAllowed cursorIbeam cursorGrab cursorGrabbing
+  cursorMove cursorWait cursorNone
+  solid dashed dotted borderStyleNone
+  ttNone ttUppercase ttLowercase ttCapitalize
+  vTop vMiddle vBottom vBaseline vSub vSuper
+  fitCover fitContain fitFill fitNone fitScaleDown
+  ovVisible ovHidden ovClip ovScroll ovAuto
+  collapse separate
+  tTranslate tTranslateX tTranslateY tScale tScaleXY tRotate tSkewX tSkewY
+  colorToken lengthToken numToken readColor readLength readNum
 ;
 ..use "Style"
-  Style declare customProp colorCustomProp lengthCustomProp flexRow flexColumn flexWrap
-  flexNowrap block inlineBlock inlineFlex grid displayContents hidden borderBox flex flexGrow
-  flexShrink gridTemplateColumns gridTemplateRows gridColumn gridRow gridArea alignItems
-  alignSelf justifyContent justifySelf gap rowGap columnGap padding paddingX paddingY paddingYX
-  paddingTop paddingRight paddingBottom paddingLeft margin marginX marginY marginYX marginTop
-  marginRight marginBottom marginLeft color background backgroundNone fontInherit fontFamily
-  fontSize fontWeight italic fontNormal letterSpacing borderRadius border borderTop borderRight
-  borderBottom borderLeft borderNone borderColor borderTopColor borderBottomColor outline
-  outlineOffset outlineNone listNone boxShadow textDecoration textUnderlineOffset textLeft
-  textCenter textRight uppercase tabularNums opacity lineHeight lineHeightLength zIndex cursor
-  transition pointerEventsNone userSelectNone appearanceNone resizeVertical content width
-  maxWidth minWidth height maxHeight minHeight positionStatic relative absolute fixed sticky
-  inset top right bottom left overflowAuto overflowHidden overflowXAuto overflowXClip
-  overflowWrap whiteSpace textWrap hover focus focusVisible disabled firstChild lastChild before
-  after descendant child media hasAttr
+  Style Ctx emptyStyle style mix mixMaybe whenFlag
+  declare customProp colorCustomProp lengthCustomProp setColor setLength setNum opacityVar
+  flexRow flexRowReverse flexColumn flexColumnReverse flexWrap flexNowrap
+  block inline inlineBlock inlineFlex grid inlineGrid displayContents hidden hiddenImportant
+  borderBox isolationIsolate visibilityHidden visibilityVisible
+  flex flexGrow flexShrink flexBasis order
+  gridTemplateColumns gridTemplateRows gridAutoColumns gridAutoRows gridAutoFlow
+  gridColumn gridRow gridArea
+  alignItems alignSelf alignContent justifyContent justifySelf justifyItems
+  placeItems placeContent placeSelf
+  gap rowGap columnGap
+  padding paddingX paddingY paddingYX paddingTop paddingRight paddingBottom paddingLeft
+  margin marginX marginY marginYX marginTop marginRight marginBottom marginLeft
+  width maxWidth minWidth height maxHeight minHeight boxSize aspectRatio objectFit objectPosition
+  color background backgroundNone backgroundImage backgroundSize backgroundPosition backgroundRepeat
+  accentColor caretColor fill stroke strokeWidth
+  fontInherit fontFamily fontSize fontWeight italic fontNormal fontAntialiased
+  letterSpacing lineHeight lineHeightLength
+  textDecoration textDecorationColor textDecorationThickness textUnderlineOffset
+  textLeft textCenter textRight textTransform uppercase lowercase capitalize textTransformNone
+  tabularNums verticalAlign textOverflowEllipsis truncate wordBreak overflowWrap whiteSpace textWrap
+  borderRadius borderTopLeftRadius borderTopRightRadius borderBottomRightRadius borderBottomLeftRadius
+  border borderTop borderRight borderBottom borderLeft
+  borderNone borderTopNone borderRightNone borderBottomNone borderLeftNone
+  borderColor borderTopColor borderRightColor borderBottomColor borderLeftColor
+  borderCollapse borderSpacing
+  outline outlineOffset outlineNone listNone boxShadow opacity zIndex cursor
+  transition transitionDuration animation transform transforms translate translateX translateY
+  scale rotate transformOrigin filterCss backdropFilter mixBlendMode willChange
+  pointerEventsNone pointerEventsAuto userSelectNone userSelectAuto userSelectAll
+  appearanceNone resizeNone resizeVertical resizeBoth touchAction content
+  positionStatic relative absolute fixed sticky inset insetX insetY top right bottom left
+  overflow overflowX overflowY overflowAuto overflowHidden
+  overflowXAuto overflowXClip overflowYAuto overflowYHidden
+  scrollMargin scrollMarginTop scrollPadding scrollPaddingTop scrollSmooth
+  scrollSnapType scrollSnapAlign overscrollBehavior
+  containerType containerName
+  nest atRule when whenVal
+  hover focus focusVisible focusWithin active checked disabled open firstChild lastChild
+  before after placeholder selection markerPseudo
+  descendant child hasAttr attrEq media container supports
 ;
 ..use "Sheet"
-  Class Keyframe rule mergeClasses className frame keyframes global usedStyleTags
-  moduleStyleTags globalStyleTags resetStyles
+  Class Keyframe toClass styleOf rule marker mergeClasses className frame keyframes global
+  usedStyleTags moduleStyleTags globalStyleTags resetStyles
 ;
+.use "Sel" .Sel ;
 .use "@plylang/prelude" fold and not equal concat ;
+.use "@plylang/maybe" Just Nothing ;
 .use "@plylang/strings" contains ;
 
 .def hairline ( -- Color ) "#e6e0d4" hex ;
@@ -299,5 +353,140 @@
     "flex-shrink:0"
     "text-underline-offset:0.15em"
     "::before{content:\"[+]\""
+  > pieces
+;
+
+.def cardMarker ( -- Class ) "card" marker ;
+.def checkMarker ( -- Class ) "check" marker ;
+.def detailsMarker ( -- Class ) "details" marker ;
+
+.def cardInkToken ( -- ColorToken ) "card-ink" hairline colorToken ;
+.def cardPadToken ( -- LengthToken ) "card-pad" 1 rem lengthToken ;
+.def cardAlphaToken ( -- NumToken ) "card-alpha" 0.5 numToken ;
+
+.def baseStyleSample ( -- Style ) [ 1 rem padding ] style ;
+.def inkStyleSample ( -- Style ) [ linkInk color ] style ;
+
+.test "ctxPipelinesAndMarkers" < true >
+  resetStyles drop
+  [ 0 opacity
+    cardMarker Sel/of Sel/hover Sel/in [ 1 opacity 4 px translateX ] when
+    checkMarker Sel/of Sel/checked Sel/peer [ linkInk color ] when
+    detailsMarker Sel/of Sel/open Sel/direct [ 90 deg rotate ] when
+    Sel/self "(min-width: 768px)" Sel/media [ Sel/disabled ] Sel/not Sel/hover [ paper background ] when
+  ] rule sheetOf
+  <
+    ":hover ."
+    "opacity:1;transform:translateX(4px)"
+    "@media (min-width: 768px){."
+    ":not(:disabled):hover{background:#fffdf8}"
+    ":checked ~ ."
+    "[open] > ."
+    "transform:rotate(90deg)"
+  > pieces
+;
+
+.test "markerEmitsNoStyleTag" < true >
+  resetStyles drop
+  "solo-group" marker sheetOf "" equal
+;
+
+.test "ctxTopDownAndHasAndAtRules" < true >
+  resetStyles drop
+  [ flexRow
+    Sel/self Sel/hover cardMarker Sel/of Sel/to [ 1 opacity ] when
+    Sel/self checkMarker Sel/of Sel/invalid Sel/has [ linkInk borderColor ] when
+    "(min-width: 400px)" [ 2 rem padding ] container
+    "(display: grid)" [ grid ] supports
+  ] rule sheetOf
+  <
+    ":hover ."
+    ":has(."
+    ":invalid){border-color:#7a4b1e}"
+    "@container (min-width: 400px){"
+    "@supports (display: grid){"
+  > pieces
+;
+
+.test "typedTokens" < true >
+  resetStyles drop
+  [ cardInkToken linkInk setColor
+    cardPadToken 2 rem setLength
+    cardAlphaToken 1 setNum
+    cardInkToken readColor color
+    cardPadToken readLength padding
+    cardAlphaToken opacityVar
+  ] rule sheetOf
+  <
+    "--card-ink:#7a4b1e"
+    "--card-pad:2rem"
+    "--card-alpha:1"
+    "color:var(--card-ink, #e6e0d4)"
+    "padding:var(--card-pad, 1rem)"
+    "opacity:var(--card-alpha, 0.5)"
+  > pieces
+;
+
+.test "monoidStyleAndMixMaybe" < true >
+  resetStyles drop
+  [ baseStyleSample mix
+    inkStyleSample Just mixMaybe
+    Nothing mixMaybe
+    true [ paper background ] whenFlag
+    false [ hidden ] whenFlag
+  ] style
+  toClass styleOf
+  toClass sheetOf
+  <
+    "padding:1rem"
+    "color:#7a4b1e"
+    "background:#fffdf8"
+  > pieces
+;
+
+.test "extendedPropertiesAndValues" < true >
+  resetStyles drop
+  [
+    100 dvh minHeight
+    100 pct 40 rem minLen maxWidth
+    10 20 30 0.5 rgba background
+    0.7 0.15 240 oklch color
+    "srgb" hairline 50 paper colorMix borderColor
+    lineThrough textDecoration linkInk textDecorationColor 2 px textDecorationThickness
+    lowercase truncate vTop verticalAlign
+    borderTopNone borderBottomNone collapse borderCollapse
+    overflowYAuto 2 rem scrollMarginTop
+    linkInk accentColor fontAntialiased
+    fitCover objectFit "16 / 9" aspectRatio
+    < 4 px tTranslateX 1.1 tScale 45 deg tRotate > transforms
+    "fade 200ms ease" animation
+    cursorNotAllowed cursor
+    "state" "open" [ 1 opacity ] attrEq
+  ] rule sheetOf
+  <
+    "min-height:100dvh"
+    "max-width:min(100%, 40rem)"
+    "background:rgba(10, 20, 30, 0.5)"
+    "color:oklch(0.7 0.15 240)"
+    "border-color:color-mix(in srgb, #e6e0d4 50%, #fffdf8)"
+    "text-decoration:line-through"
+    "text-decoration-color:#7a4b1e"
+    "text-decoration-thickness:2px"
+    "text-transform:lowercase"
+    "text-overflow:ellipsis"
+    "vertical-align:top"
+    "border-top:none"
+    "border-bottom:none"
+    "border-collapse:collapse"
+    "overflow-y:auto"
+    "scroll-margin-top:2rem"
+    "accent-color:#7a4b1e"
+    "-webkit-font-smoothing:antialiased"
+    "object-fit:cover"
+    "aspect-ratio:16 / 9"
+    "transform:translateX(4px) scale(1.1) rotate(45deg)"
+    "animation:fade 200ms ease"
+    "cursor:not-allowed"
+    "[state=\"open\"]{opacity:1}"
   > pieces
 ;

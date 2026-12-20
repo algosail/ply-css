@@ -1,9 +1,9 @@
-'' Typed CSS value constructors (Length, Color, Alignment, FontWeight, BorderStyle, Shadow, and more) with CSS serialization.
+'' Typed CSS value constructors (Length, Color, Angle, Time, Alignment, Cursor, Transform, Tokens, and more) with CSS serialization.
 
-.use "@plylang/prelude" show concat equal ;
+.use "@plylang/prelude" show concat equal map intercalate ;
 .use "@plylang/strings" take ;
 
-'' Typed CSS length value (units, auto, zero, calc, clamp, or custom property).
+'' Typed CSS length value (units, viewport units, fr, keywords, calc/clamp/min/max, or custom property).
 ..data Length
   | Px Num
   | Rem Num
@@ -12,21 +12,51 @@
   | Pct Num
   | Vh Num
   | Vw Num
+  | Dvh Num
+  | Svh Num
+  | Lvh Num
+  | Vmin Num
+  | Vmax Num
+  | Fr Num
   | Auto
   | Zero
   | FitContent
+  | MinContent
+  | MaxContent
   | Calc Str
   | Clamp .min Length .val Length .max Length
+  | MinLen Length Length
+  | MaxLen Length Length
   | LengthVar Str
+  | LengthVarDefault Str Length
 ;
 
-'' Typed CSS color value (hex string, transparent, currentColor, or custom property).
-..data Color | Hex Str | Transparent | CurrentColor | ColorVar Str ;
+'' Typed CSS color value (hex, rgb/rgba, hsl/hsla, oklch/oklcha, color-mix, keywords, or custom property).
+..data Color
+  | Hex Str
+  | Transparent
+  | CurrentColor
+  | Rgb Num Num Num
+  | Rgba Num Num Num Num
+  | Hsl Num Num Num
+  | Hsla Num Num Num Num
+  | Oklch Num Num Num
+  | Oklcha Num Num Num Num
+  | ColorMix .space Str .first Color .pct Num .second Color
+  | ColorVar Str
+  | ColorVarDefault Str Color
+;
 
-'' Typed CSS align-items value.
+'' Typed CSS angle value.
+..data Angle | Deg Num | Turn Num | Rad Num ;
+
+'' Typed CSS duration / time value.
+..data Time | Ms Num | Sec Num ;
+
+'' Typed CSS align-items / align-self value.
 ..data Align | AlignStart | AlignCenter | AlignEnd | Stretch | Baseline ;
 
-'' Typed CSS justify-content value.
+'' Typed CSS justify-content / justify-self value.
 ..data Justify
   | JustifyStart
   | JustifyCenter
@@ -37,119 +67,198 @@
 ;
 
 '' Typed CSS text-decoration value.
-..data Decoration | DecorationNone | DecorationUnderline ;
+..data Decoration | DecorationNone | DecorationUnderline | DecorationLineThrough | DecorationOverline ;
 
 '' Typed CSS cursor value.
-..data Cursor | CursorPointer | CursorDefault ;
+..data Cursor
+  | CursorPointer
+  | CursorDefault
+  | CursorNotAllowed
+  | CursorText
+  | CursorGrab
+  | CursorGrabbing
+  | CursorMove
+  | CursorWait
+  | CursorNone
+;
 
 '' Typed CSS border-style value.
-..data BorderStyle | Solid | Dashed | Dotted ;
+..data BorderStyle | Solid | Dashed | Dotted | BorderStyleNone ;
 
-'' Constructs a pixel length (`px`).
+'' Typed CSS text-transform value.
+..data TextTransform | TtNone | TtUppercase | TtLowercase | TtCapitalize ;
+
+'' Typed CSS vertical-align value.
+..data VerticalAlign | VTop | VMiddle | VBottom | VBaseline | VSub | VSuper ;
+
+'' Typed CSS object-fit value.
+..data ObjectFit | FitCover | FitContain | FitFill | FitNone | FitScaleDown ;
+
+'' Typed CSS overflow value.
+..data Overflow | OvVisible | OvHidden | OvClip | OvScroll | OvAuto ;
+
+'' Typed CSS border-collapse value.
+..data BorderCollapse | Collapse | Separate ;
+
+'' Typed CSS transform operation.
+..data Transform
+  | Translate Length Length
+  | TranslateX Length
+  | TranslateY Length
+  | Scale Num
+  | ScaleXY Num Num
+  | Rotate Angle
+  | SkewX Angle
+  | SkewY Angle
+;
+
+'' Typed CSS custom property token carrying a Color value and fallback.
+..data ColorToken .name Str .fallback Color ;
+
+'' Typed CSS custom property token carrying a Length value and fallback.
+..data LengthToken .name Str .fallback Length ;
+
+'' Typed CSS custom property token carrying a numeric value and fallback.
+..data NumToken .name Str .fallback Num ;
+
+' --------------------------------------------------------------------------------------------------
+' Length constructors
 ..def px ( Num -- Length ) Px ;
-
-'' Constructs a root-em length (`rem`).
 ..def rem ( Num -- Length ) Rem ;
-
-'' Constructs an em length (`em`).
 ..def em ( Num -- Length ) Em ;
-
-'' Constructs a character-width length (`ch`).
 ..def ch ( Num -- Length ) Ch ;
-
-'' Constructs a percentage length (`%`).
 ..def pct ( Num -- Length ) Pct ;
-
-'' Constructs a viewport-height length (`vh`).
 ..def vh ( Num -- Length ) Vh ;
-
-'' Constructs a viewport-width length (`vw`).
 ..def vw ( Num -- Length ) Vw ;
-
-'' Constructs the `auto` length keyword.
+..def dvh ( Num -- Length ) Dvh ;
+..def svh ( Num -- Length ) Svh ;
+..def lvh ( Num -- Length ) Lvh ;
+..def vmin ( Num -- Length ) Vmin ;
+..def vmax ( Num -- Length ) Vmax ;
+..def fr ( Num -- Length ) Fr ;
 ..def auto ( -- Length ) Auto ;
-
-'' Constructs a unitless `0` length.
 ..def zero ( -- Length ) Zero ;
-
-'' Constructs the `fit-content` length keyword.
 ..def fitContent ( -- Length ) FitContent ;
-
-'' Constructs a `calc(...)` length expression.
+..def minContent ( -- Length ) MinContent ;
+..def maxContent ( -- Length ) MaxContent ;
 ..def calc ( Str -- Length ) Calc ;
-
-'' Constructs a `clamp(min, val, max)` length expression.
 ..def clamp ( Length Length Length -- Length ) Clamp ;
-
-'' References a CSS custom property as a length (`var(--name)`).
+..def minLen ( Length Length -- Length ) MinLen ;
+..def maxLen ( Length Length -- Length ) MaxLen ;
 ..def lengthVar ( Str -- Length ) LengthVar ;
 
-'' Constructs a hex color from its CSS string (e.g. `"#fff"`).
+' --------------------------------------------------------------------------------------------------
+' Color constructors
 ..def hex ( Str -- Color ) Hex ;
-
-'' Constructs the `transparent` color keyword.
 ..def transparent ( -- Color ) Transparent ;
-
-'' Constructs the `currentColor` keyword.
 ..def currentColor ( -- Color ) CurrentColor ;
-
-'' References a CSS custom property as a color (`var(--name)`).
+..def rgb ( Num Num Num -- Color ) Rgb ;
+..def rgba ( Num Num Num Num -- Color ) Rgba ;
+..def hsl ( Num Num Num -- Color ) Hsl ;
+..def hsla ( Num Num Num Num -- Color ) Hsla ;
+..def oklch ( Num Num Num -- Color ) Oklch ;
+..def oklcha ( Num Num Num Num -- Color ) Oklcha ;
+..def colorMix ( Str Color Num Color -- Color ) ColorMix ;
 ..def colorVar ( Str -- Color ) ColorVar ;
 
-'' Constructs `flex-start` alignment.
+' --------------------------------------------------------------------------------------------------
+' Angle, time, alignment, decoration, cursor, border, overflow, transform, and token constructors
+..def deg ( Num -- Angle ) Deg ;
+..def turn ( Num -- Angle ) Turn ;
+..def rad ( Num -- Angle ) Rad ;
+
+..def ms ( Num -- Time ) Ms ;
+..def sec ( Num -- Time ) Sec ;
+
 ..def alignStart ( -- Align ) AlignStart ;
-
-'' Constructs `center` alignment.
 ..def alignCenter ( -- Align ) AlignCenter ;
-
-'' Constructs `flex-end` alignment.
 ..def alignEnd ( -- Align ) AlignEnd ;
-
-'' Constructs `stretch` alignment.
 ..def stretch ( -- Align ) Stretch ;
-
-'' Constructs `baseline` alignment.
 ..def baseline ( -- Align ) Baseline ;
 
-'' Constructs `space-between` justification.
 ..def spaceBetween ( -- Justify ) SpaceBetween ;
-
-'' Constructs `space-around` justification.
 ..def spaceAround ( -- Justify ) SpaceAround ;
-
-'' Constructs `space-evenly` justification.
 ..def spaceEvenly ( -- Justify ) SpaceEvenly ;
-
-'' Constructs `flex-start` justification.
 ..def justifyStart ( -- Justify ) JustifyStart ;
-
-'' Constructs `center` justification.
 ..def justifyCenter ( -- Justify ) JustifyCenter ;
-
-'' Constructs `flex-end` justification.
 ..def justifyEnd ( -- Justify ) JustifyEnd ;
 
-'' Constructs `none` text-decoration.
 ..def decorationNone ( -- Decoration ) DecorationNone ;
-
-'' Constructs `underline` text-decoration.
 ..def underline ( -- Decoration ) DecorationUnderline ;
+..def lineThrough ( -- Decoration ) DecorationLineThrough ;
+..def overline ( -- Decoration ) DecorationOverline ;
 
-'' Constructs `pointer` cursor.
 ..def cursorPointer ( -- Cursor ) CursorPointer ;
-
-'' Constructs `default` cursor.
 ..def cursorDefault ( -- Cursor ) CursorDefault ;
+..def cursorNotAllowed ( -- Cursor ) CursorNotAllowed ;
+..def cursorIbeam ( -- Cursor ) CursorText ;
+..def cursorGrab ( -- Cursor ) CursorGrab ;
+..def cursorGrabbing ( -- Cursor ) CursorGrabbing ;
+..def cursorMove ( -- Cursor ) CursorMove ;
+..def cursorWait ( -- Cursor ) CursorWait ;
+..def cursorNone ( -- Cursor ) CursorNone ;
 
-'' Constructs `solid` border style.
 ..def solid ( -- BorderStyle ) Solid ;
-
-'' Constructs `dashed` border style.
 ..def dashed ( -- BorderStyle ) Dashed ;
-
-'' Constructs `dotted` border style.
 ..def dotted ( -- BorderStyle ) Dotted ;
+..def borderStyleNone ( -- BorderStyle ) BorderStyleNone ;
 
+..def ttNone ( -- TextTransform ) TtNone ;
+..def ttUppercase ( -- TextTransform ) TtUppercase ;
+..def ttLowercase ( -- TextTransform ) TtLowercase ;
+..def ttCapitalize ( -- TextTransform ) TtCapitalize ;
+
+..def vTop ( -- VerticalAlign ) VTop ;
+..def vMiddle ( -- VerticalAlign ) VMiddle ;
+..def vBottom ( -- VerticalAlign ) VBottom ;
+..def vBaseline ( -- VerticalAlign ) VBaseline ;
+..def vSub ( -- VerticalAlign ) VSub ;
+..def vSuper ( -- VerticalAlign ) VSuper ;
+
+..def fitCover ( -- ObjectFit ) FitCover ;
+..def fitContain ( -- ObjectFit ) FitContain ;
+..def fitFill ( -- ObjectFit ) FitFill ;
+..def fitNone ( -- ObjectFit ) FitNone ;
+..def fitScaleDown ( -- ObjectFit ) FitScaleDown ;
+
+..def ovVisible ( -- Overflow ) OvVisible ;
+..def ovHidden ( -- Overflow ) OvHidden ;
+..def ovClip ( -- Overflow ) OvClip ;
+..def ovScroll ( -- Overflow ) OvScroll ;
+..def ovAuto ( -- Overflow ) OvAuto ;
+
+..def collapse ( -- BorderCollapse ) Collapse ;
+..def separate ( -- BorderCollapse ) Separate ;
+
+..def tTranslate ( Length Length -- Transform ) Translate ;
+..def tTranslateX ( Length -- Transform ) TranslateX ;
+..def tTranslateY ( Length -- Transform ) TranslateY ;
+..def tScale ( Num -- Transform ) Scale ;
+..def tScaleXY ( Num Num -- Transform ) ScaleXY ;
+..def tRotate ( Angle -- Transform ) Rotate ;
+..def tSkewX ( Angle -- Transform ) SkewX ;
+..def tSkewY ( Angle -- Transform ) SkewY ;
+
+'' Creates a typed ColorToken (custom property name + fallback Color).
+..def colorToken ( Str Color -- ColorToken ) ColorToken ;
+
+'' Creates a typed LengthToken (custom property name + fallback Length).
+..def lengthToken ( Str Length -- LengthToken ) LengthToken ;
+
+'' Creates a typed NumToken (custom property name + fallback Num).
+..def numToken ( Str Num -- NumToken ) NumToken ;
+
+'' Reads a ColorToken as a Color value (`var(--name, fallback)`).
+..def readColor ( ColorToken -- Color ) [ name>> ] [ fallback>> ] bi ColorVarDefault ;
+
+'' Reads a LengthToken as a Length value (`var(--name, fallback)`).
+..def readLength ( LengthToken -- Length ) [ name>> ] [ fallback>> ] bi LengthVarDefault ;
+
+'' Reads a NumToken as a CSS `var(--name, fallback)` string.
+..def readNum ( NumToken -- Str ) [ name>> varName ] [ fallback>> show ] bi varFallback ;
+
+' --------------------------------------------------------------------------------------------------
+' Serializers
 '' Normalizes a CSS custom property name, prepending `--` if absent.
 ..def varName ( Str -- Str )
   dup 2 take "--" equal
@@ -160,13 +269,16 @@
 
 .def varRef ( Str -- Str ) varName "var(" swap concat ")" concat ;
 
-.def clampText ( Length Length Length -- Str )
-  [ lengthText ] dip2
-  [ lengthText ] dip
-  lengthText
-  [ "clamp(" swap concat ", " concat ] dip2
-  [ ", " concat ] dip
-  concat concat ")" concat
+.def varFallback ( Str Str -- Str )
+  [ varName "var(" swap concat ", " concat ] dip concat ")" concat
+;
+
+.def fn2 ( Str Str Str -- Str )
+  [ [ "(" concat ] dip concat ", " concat ] dip concat ")" concat
+;
+
+.def pairFnLen ( Str Length Length -- Str )
+  [ lengthText ] dip lengthText fn2
 ;
 
 '' Serializes a Length value to CSS text.
@@ -178,12 +290,70 @@
   Pct -> Pct>> show "%" concat,
   Vh -> Vh>> show "vh" concat,
   Vw -> Vw>> show "vw" concat,
+  Dvh -> Dvh>> show "dvh" concat,
+  Svh -> Svh>> show "svh" concat,
+  Lvh -> Lvh>> show "lvh" concat,
+  Vmin -> Vmin>> show "vmin" concat,
+  Vmax -> Vmax>> show "vmax" concat,
+  Fr -> Fr>> show "fr" concat,
   Auto -> drop "auto",
   Zero -> drop "0",
   FitContent -> drop "fit-content",
+  MinContent -> drop "min-content",
+  MaxContent -> drop "max-content",
   Calc -> Calc>> "calc(" swap concat ")" concat,
-  Clamp -> Clamp>> clampText,
-  LengthVar -> LengthVar>> varRef
+  Clamp -> Clamp>> [ lengthText ] dip2 [ lengthText ] dip lengthText
+    [ "clamp(" swap concat ", " concat ] dip2 [ ", " concat ] dip concat concat ")" concat,
+  MinLen -> MinLen>> [ "min" ] dip2 pairFnLen,
+  MaxLen -> MaxLen>> [ "max" ] dip2 pairFnLen,
+  LengthVar -> LengthVar>> varRef,
+  LengthVarDefault -> LengthVarDefault>> lengthText varFallback
+;
+
+.def rgbText ( Num Num Num -- Str )
+  [ show ] dip2 [ show ] dip show
+  [ "rgb(" swap concat ", " concat ] dip2
+  [ ", " concat ] dip
+  concat concat ")" concat
+;
+
+.def rgbaText ( Num Num Num Num -- Str )
+  [ show ] dip3 [ show ] dip2 [ show ] dip show
+  [ [ "rgba(" swap concat ", " concat ] dip2 [ ", " concat ] dip concat concat ", " concat ] dip
+  concat ")" concat
+;
+
+.def hslText ( Num Num Num -- Str )
+  [ show ] dip2 [ show "%" concat ] dip show "%" concat
+  [ "hsl(" swap concat ", " concat ] dip2
+  [ ", " concat ] dip
+  concat concat ")" concat
+;
+
+.def hslaText ( Num Num Num Num -- Str )
+  [ show ] dip3 [ show "%" concat ] dip2 [ show "%" concat ] dip show
+  [ [ "hsla(" swap concat ", " concat ] dip2 [ ", " concat ] dip concat concat ", " concat ] dip
+  concat ")" concat
+;
+
+.def oklchText ( Num Num Num -- Str )
+  [ show ] dip2 [ show ] dip show
+  [ "oklch(" swap concat " " concat ] dip2
+  [ " " concat ] dip
+  concat concat ")" concat
+;
+
+.def oklchaText ( Num Num Num Num -- Str )
+  [ show ] dip3 [ show ] dip2 [ show ] dip show
+  [ [ "oklch(" swap concat " " concat ] dip2 [ " " concat ] dip concat concat " / " concat ] dip
+  concat ")" concat
+;
+
+.def colorMixText ( Str Color Num Color -- Str )
+  [ colorText ] dip2 [ show "%" concat ] dip colorText
+  [ [ "color-mix(in " swap concat ", " concat ] dip concat " " concat ] dip2
+  [ concat ", " concat ] dip
+  concat ")" concat
 ;
 
 '' Serializes a Color value to CSS text.
@@ -191,14 +361,36 @@
   Hex -> Hex>>,
   Transparent -> drop "transparent",
   CurrentColor -> drop "currentColor",
-  ColorVar -> ColorVar>> varRef
+  Rgb -> Rgb>> rgbText,
+  Rgba -> Rgba>> rgbaText,
+  Hsl -> Hsl>> hslText,
+  Hsla -> Hsla>> hslaText,
+  Oklch -> Oklch>> oklchText,
+  Oklcha -> Oklcha>> oklchaText,
+  ColorMix -> ColorMix>> colorMixText,
+  ColorVar -> ColorVar>> varRef,
+  ColorVarDefault -> ColorVarDefault>> colorText varFallback
+;
+
+'' Serializes an Angle value to CSS text.
+..def angleText ( Angle -- Str )
+  Deg -> Deg>> show "deg" concat,
+  Turn -> Turn>> show "turn" concat,
+  Rad -> Rad>> show "rad" concat
+;
+
+'' Serializes a Time value to CSS text.
+..def timeText ( Time -- Str )
+  Ms -> Ms>> show "ms" concat,
+  Sec -> Sec>> show "s" concat
 ;
 
 '' Serializes a BorderStyle value to CSS text.
 ..def borderStyleText ( BorderStyle -- Str )
   Solid -> drop "solid",
   Dashed -> drop "dashed",
-  Dotted -> drop "dotted"
+  Dotted -> drop "dotted",
+  BorderStyleNone -> drop "none"
 ;
 
 '' Serializes an Align value to CSS text.
@@ -223,11 +415,79 @@
 '' Serializes a Decoration value to CSS text.
 ..def decorationText ( Decoration -- Str )
   DecorationNone -> drop "none",
-  DecorationUnderline -> drop "underline"
+  DecorationUnderline -> drop "underline",
+  DecorationLineThrough -> drop "line-through",
+  DecorationOverline -> drop "overline"
 ;
 
 '' Serializes a Cursor value to CSS text.
 ..def cursorText ( Cursor -- Str )
   CursorPointer -> drop "pointer",
-  CursorDefault -> drop "default"
+  CursorDefault -> drop "default",
+  CursorNotAllowed -> drop "not-allowed",
+  CursorText -> drop "text",
+  CursorGrab -> drop "grab",
+  CursorGrabbing -> drop "grabbing",
+  CursorMove -> drop "move",
+  CursorWait -> drop "wait",
+  CursorNone -> drop "none"
+;
+
+'' Serializes a TextTransform value to CSS text.
+..def textTransformText ( TextTransform -- Str )
+  TtNone -> drop "none",
+  TtUppercase -> drop "uppercase",
+  TtLowercase -> drop "lowercase",
+  TtCapitalize -> drop "capitalize"
+;
+
+'' Serializes a VerticalAlign value to CSS text.
+..def verticalAlignText ( VerticalAlign -- Str )
+  VTop -> drop "top",
+  VMiddle -> drop "middle",
+  VBottom -> drop "bottom",
+  VBaseline -> drop "baseline",
+  VSub -> drop "sub",
+  VSuper -> drop "super"
+;
+
+'' Serializes an ObjectFit value to CSS text.
+..def objectFitText ( ObjectFit -- Str )
+  FitCover -> drop "cover",
+  FitContain -> drop "contain",
+  FitFill -> drop "fill",
+  FitNone -> drop "none",
+  FitScaleDown -> drop "scale-down"
+;
+
+'' Serializes an Overflow value to CSS text.
+..def overflowText ( Overflow -- Str )
+  OvVisible -> drop "visible",
+  OvHidden -> drop "hidden",
+  OvClip -> drop "clip",
+  OvScroll -> drop "scroll",
+  OvAuto -> drop "auto"
+;
+
+'' Serializes a BorderCollapse value to CSS text.
+..def borderCollapseText ( BorderCollapse -- Str )
+  Collapse -> drop "collapse",
+  Separate -> drop "separate"
+;
+
+'' Serializes a single Transform operation to CSS text.
+..def transformText ( Transform -- Str )
+  Translate -> Translate>> [ "translate" ] dip2 pairFnLen,
+  TranslateX -> TranslateX>> lengthText "translateX(" swap concat ")" concat,
+  TranslateY -> TranslateY>> lengthText "translateY(" swap concat ")" concat,
+  Scale -> Scale>> show "scale(" swap concat ")" concat,
+  ScaleXY -> ScaleXY>> [ show ] dip show [ "scale(" swap concat ", " concat ] dip concat ")" concat,
+  Rotate -> Rotate>> angleText "rotate(" swap concat ")" concat,
+  SkewX -> SkewX>> angleText "skewX(" swap concat ")" concat,
+  SkewY -> SkewY>> angleText "skewY(" swap concat ")" concat
+;
+
+'' Serializes a list of Transform operations into a single CSS transform value.
+..def transformsText ( ( Array Transform ) -- Str )
+  [ transformText ] map " " intercalate
 ;

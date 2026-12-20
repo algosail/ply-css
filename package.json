@@ -1,6 +1,6 @@
 {
   "name": "@plylang/css",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Typed scoped CSS-in-Ply with atomic rule extraction",
   "license": "MIT",
   "repository": {
@@ -31,6 +31,7 @@
     "language": 3
   },
   "dependencies": {
+    "@plylang/maybe": "^3.0.0",
     "@plylang/prelude": "^3.0.0",
     "@plylang/strings": "^3.0.0"
   },
@@ -41,6 +42,10 @@
     ".": {
       "ply": "./dist/Css.d.ply",
       "import": "./dist/Css.js"
+    },
+    "./Sel": {
+      "ply": "./dist/Sel.d.ply",
+      "import": "./dist/Sel.js"
     },
     "./Sheet": {
       "ply": "./dist/Sheet.d.ply",
