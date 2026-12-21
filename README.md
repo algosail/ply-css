@@ -1,23 +1,20 @@
 # @plylang/css
 
-Typed, scoped CSS-in-Ply built around three concepts: `Style`, `Selector`, and `Class`.
+Typed, atomic CSS-in-Ply built around a single composable `Style` Monoid.
 
 ### Mental model
 
-1. **`Style`** (`@plylang/css/Style`) — a **pure, composable recipe** (`Array StyleItem`, Monoid).
-   Build reusable recipes with `[ ... ] S/style`, compose them with standard `concat`
-   (`@plylang/prelude`), and emit **no CSS** until finalized.
-2. **`Selector`** (`@plylang/css/Sel`) — a **composable selector + `@`-rule context** for
-   parent/sibling reactions (`group` / `peer`), `:has`, `:not`, and `@media` pipelines,
-   applied with `S/when` or `S/whenStyle`.
-3. **`Class`** (`@plylang/css/Sheet`) — a **registered CSS class** (`.c<hash>`) attached to HTML.
-   Create one with `[ ... ] S/css` (shorthand for `S/style S/toClass`) or `S/toClass` (from a
-   composed `Style`).
-
-> **Build rule (`kit build`):** always register `Class` values in top-level `.val` bindings.
-> `kit build` extracts static `.css` chunks by importing modules at build time, so dynamic
-> state switching should pick between pre-registered `.val` classes (or toggle `data-*`
-> attributes styled via `S/attrEq`).
+1. **`[ ... ] S/css`** (`@plylang/css/Sheet`) — compiles a `Decl` quotation into **atomic CSS rules**
+   (one hashed class `.x<hash>` per CSS property per selector/`@`-rule context) and returns a `Style`
+   (`Map SlotKey AtomClass`). Always call `S/css` in top-level `.val` bindings so `kit build`
+   extracts every atom into a single deduplicated, priority-sorted `app.<hash>.css` file.
+2. **`Style` is a right-biased `Monoid`** — combine any number of `.val` styles freely at render time
+   (in both SSR `Html` and reactive `View` islands) using `concat` or `< s1 s2 s3 > S/merge` (with
+   `S/none` as identity). Later atoms physically evict conflicting earlier ones before `class="..."`
+   is emitted — zero specificity wars and zero new CSS rules at runtime.
+3. **`Selector` & `Marker`** (`@plylang/css/Sel`) — for `group` / `peer` / `:has` / `:not` /
+   combined `@media` rules, attach a `Marker` (`"card" S/marker`) to an ancestor or sibling via
+   `S/mark` and target it from children with `Sel/of`.
 
 ### Quick start
 
@@ -26,26 +23,34 @@ Typed, scoped CSS-in-Ply built around three concepts: `Style`, `Selector`, and `
 .use "@plylang/css" .S ;
 .use "@plylang/css/Sel" .Sel ;
 
-' 1. Pure reusable Style recipe (no CSS emitted)
-.val baseBtn ( S/Style )
+' 1. Base atomic Style + small delta override (each in .val for kit build)
+.val btnBase ( S/Style )
   [ S/inlineFlex S/alignCenter S/alignItems
     0.5 S/rem 1 S/rem S/paddingYX
     0.25 S/rem S/borderRadius
+    "#f0f2f4" S/hex S/background
+    "#020a0e" S/hex S/color
     S/cursorPointer S/cursor
-  ] S/style
+  ] S/css
 ;
 
-' 2. Registered top-level Classes (extracted by kit build)
-.val cardClass ( S/Class )
-  [ 1 S/rem S/padding 1 S/px S/solid "#e6e0d4" S/hex S/border ] S/css
+.val btnActive ( S/Style )
+  [ "#020a0e" S/hex S/background
+    "#f0f2f4" S/hex S/color
+  ] S/css
 ;
 
-.val primaryBtnClass ( S/Class )
-  [ baseBtn concat
-    "#1c1917" S/hex S/background
-    "#fffdf8" S/hex S/color
-    ' React when hovering an ancestor cardClass (no marker needed!)
-    cardClass Sel/of Sel/hover Sel/in [ 0.9 S/opacity ] S/when
+' 2. Merge freely at render time — btnActive evicts btnBase background & color cleanly
+.def pickBtn ( Bool -- S/Style )
+  [ < btnBase btnActive > S/merge ] [ btnBase ] if
+;
+
+' 3. Parent/child interaction via Marker + Sel
+.val cardGroup ( S/Marker ) "card" S/marker ;
+.val cardStyle ( S/Style ) < cardGroup S/mark [ 1 S/rem S/padding ] S/css > S/merge ;
+.val arrowStyle ( S/Style )
+  [ 0 S/opacity
+    cardGroup Sel/of Sel/hover Sel/in [ 1 S/opacity 4 S/px S/translateX ] S/when
   ] S/css
 ;
 ```
@@ -53,8 +58,8 @@ Typed, scoped CSS-in-Ply built around three concepts: `Style`, `Selector`, and `
 ### Module guide
 
 Everything except `@plylang/css/Sel` is re-exported from `@plylang/css` (import as `.S`):
-- `@plylang/css/Style` — `Style`, `StyleItem`, `Selector`, Monoid composition (`concat`), nesting, `when` / `whenStyle`
-- `@plylang/css/Sheet` — `Class`, `css`, `toClass`, `styleOf`, `marker`, `keyframes`, `global`, SSR tags
+- `@plylang/css/Sheet` — `Style`, `StyleLike`, `Marker`, `css`, `none`, `merge`, `styleClass`, `marker`, `mark`, `keyframes`, `global`, sorted CSS output
+- `@plylang/css/Decl` — `Decl`, `DeclItem`, `Selector`, `declare`, `nest`, `atRule`, `when`, local pseudo/`@`-rule shorthands
 - `@plylang/css/Sel` — concatenative `Selector` combinators (`of`, `in`, `direct`, `peer`, `to`, `has`, `not`, `media`)
 - `@plylang/css/Token` — typed CSS custom properties (`ColorToken`, `LengthToken`, `NumToken`)
 - `@plylang/css/Value` — typed CSS values (`Length`, `Color`, `Angle`, `Time`, `Align`, `Justify`, `Transform`, ...)
@@ -62,10 +67,10 @@ Everything except `@plylang/css/Sel` is re-exported from `@plylang/css` (import 
 - `@plylang/css/Typography` — fonts, line-height, text alignment, decoration, wrapping, truncation
 - `@plylang/css/Visual` — color, backgrounds, borders, shadows, transforms, transitions, interaction
 
+- [Decl](#plylangcssdecl)
 - [Layout](#plylangcsslayout)
 - [Sel](#plylangcsssel)
 - [Sheet](#plylangcsssheet)
-- [Style](#plylangcssstyle)
 - [Token](#plylangcsstoken)
 - [Typography](#plylangcsstypography)
 - [Value](#plylangcssvalue)
@@ -75,11 +80,170 @@ Everything except `@plylang/css/Sel` is re-exported from `@plylang/css` (import 
 
 - [Value](#plylangcssvalue): `Length`, `Px`, `Rem`, `Em`, `Ch`, `Pct`, `Vh`, `Vw`, `Dvh`, `Svh`, `Lvh`, `Vmin`, `Vmax`, `Fr`, `Auto`, `Zero`, `FitContent`, `MinContent`, `MaxContent`, `Calc`, `Clamp`, `MinLen`, `MaxLen`, `LengthVar`, `LengthVarDefault`, `Color`, `Hex`, `Transparent`, `CurrentColor`, `Rgb`, `Rgba`, `Hsl`, `Hsla`, `Oklch`, `Oklcha`, `ColorMix`, `ColorVar`, `ColorVarDefault`, `Angle`, `Deg`, `Turn`, `Rad`, `Time`, `Ms`, `Sec`, `Align`, `AlignStart`, `AlignCenter`, `AlignEnd`, `Stretch`, `Baseline`, `Justify`, `JustifyStart`, `JustifyCenter`, `JustifyEnd`, `SpaceBetween`, `SpaceAround`, `SpaceEvenly`, `Decoration`, `DecorationNone`, `DecorationUnderline`, `DecorationLineThrough`, `DecorationOverline`, `Cursor`, `CursorPointer`, `CursorDefault`, `CursorNotAllowed`, `CursorText`, `CursorGrab`, `CursorGrabbing`, `CursorMove`, `CursorWait`, `CursorNone`, `BorderStyle`, `Solid`, `Dashed`, `Dotted`, `BorderStyleNone`, `TextTransform`, `TtNone`, `TtUppercase`, `TtLowercase`, `TtCapitalize`, `VerticalAlign`, `VTop`, `VMiddle`, `VBottom`, `VBaseline`, `VSub`, `VSuper`, `ObjectFit`, `FitCover`, `FitContain`, `FitFill`, `FitNone`, `FitScaleDown`, `Overflow`, `OvVisible`, `OvHidden`, `OvClip`, `OvScroll`, `OvAuto`, `BorderCollapse`, `Collapse`, `Separate`, `Transform`, `Translate`, `TranslateX`, `TranslateY`, `Scale`, `ScaleXY`, `Rotate`, `SkewX`, `SkewY`, `px`, `rem`, `em`, `ch`, `pct`, `vh`, `vw`, `dvh`, `svh`, `lvh`, `vmin`, `vmax`, `fr`, `auto`, `zero`, `fitContent`, `minContent`, `maxContent`, `calc`, `clamp`, `minLen`, `maxLen`, `hex`, `transparent`, `currentColor`, `rgb`, `rgba`, `hsl`, `hsla`, `oklch`, `oklcha`, `colorMix`, `deg`, `turn`, `rad`, `ms`, `sec`, `alignStart`, `alignCenter`, `alignEnd`, `stretch`, `baseline`, `spaceBetween`, `spaceAround`, `spaceEvenly`, `justifyStart`, `justifyCenter`, `justifyEnd`, `decorationNone`, `underline`, `lineThrough`, `overline`, `cursorPointer`, `cursorDefault`, `cursorNotAllowed`, `cursorIbeam`, `cursorGrab`, `cursorGrabbing`, `cursorMove`, `cursorWait`, `cursorNone`, `solid`, `dashed`, `dotted`, `borderStyleNone`, `ttNone`, `ttUppercase`, `ttLowercase`, `ttCapitalize`, `vTop`, `vMiddle`, `vBottom`, `vBaseline`, `vSub`, `vSuper`, `fitCover`, `fitContain`, `fitFill`, `fitNone`, `fitScaleDown`, `ovVisible`, `ovHidden`, `ovClip`, `ovScroll`, `ovAuto`, `collapse`, `separate`, `tTranslate`, `tTranslateX`, `tTranslateY`, `tScale`, `tScaleXY`, `tRotate`, `tSkewX`, `tSkewY`
 - [Token](#plylangcsstoken): `ColorToken`, `LengthToken`, `NumToken`, `colorToken`, `lengthToken`, `numToken`, `readColor`, `readLength`, `readNum`, `opacityVar`, `setColor`, `setLength`, `setNum`, `customProp`, `colorCustomProp`, `lengthCustomProp`, `colorVar`, `lengthVar`
-- [Style](#plylangcssstyle): `StyleItem`, `Prop`, `Nest`, `AtRule`, `Style`, `Selector`, `emptyStyle`, `style`, `declare`, `nest`, `atRule`, `whenStyle`, `when`, `hover`, `focus`, `focusVisible`, `focusWithin`, `active`, `checked`, `disabled`, `open`, `firstChild`, `lastChild`, `before`, `after`, `placeholder`, `selection`, `markerPseudo`, `descendant`, `child`, `hasAttr`, `attrEq`, `media`, `container`, `supports`
+- [Decl](#plylangcssdecl): `DeclItem`, `Prop`, `Nest`, `AtRule`, `Decl`, `Selector`, `emptyDecl`, `declare`, `nest`, `atRule`, `when`, `hover`, `focus`, `focusVisible`, `focusWithin`, `active`, `checked`, `disabled`, `open`, `firstChild`, `lastChild`, `before`, `after`, `placeholder`, `selection`, `markerPseudo`, `descendant`, `child`, `hasAttr`, `attrEq`, `media`, `container`, `supports`
 - [Layout](#plylangcsslayout): `flexRow`, `flexRowReverse`, `flexColumn`, `flexColumnReverse`, `flexWrap`, `flexNowrap`, `block`, `inline`, `inlineBlock`, `inlineFlex`, `grid`, `inlineGrid`, `displayContents`, `hidden`, `hiddenImportant`, `borderBox`, `flex`, `flexGrow`, `flexShrink`, `flexBasis`, `order`, `gridTemplateColumns`, `gridTemplateRows`, `gridAutoColumns`, `gridAutoRows`, `gridAutoFlow`, `gridColumn`, `gridRow`, `gridArea`, `alignItems`, `alignSelf`, `alignContent`, `justifyContent`, `justifySelf`, `justifyItems`, `placeItems`, `placeContent`, `placeSelf`, `gap`, `rowGap`, `columnGap`, `padding`, `paddingX`, `paddingY`, `paddingYX`, `paddingTop`, `paddingRight`, `paddingBottom`, `paddingLeft`, `margin`, `marginX`, `marginY`, `marginYX`, `marginTop`, `marginRight`, `marginBottom`, `marginLeft`, `width`, `maxWidth`, `minWidth`, `height`, `maxHeight`, `minHeight`, `boxSize`, `aspectRatio`, `positionStatic`, `relative`, `absolute`, `fixed`, `sticky`, `inset`, `insetX`, `insetY`, `top`, `right`, `bottom`, `left`, `zIndex`, `overflow`, `overflowX`, `overflowY`, `overflowAuto`, `overflowHidden`, `overflowXAuto`, `overflowXClip`, `overflowYAuto`, `overflowYHidden`, `scrollMargin`, `scrollMarginTop`, `scrollPadding`, `scrollPaddingTop`, `scrollSmooth`, `scrollSnapType`, `scrollSnapAlign`, `overscrollBehavior`, `containerType`, `containerName`
 - [Typography](#plylangcsstypography): `fontInherit`, `fontFamily`, `fontSize`, `fontWeight`, `italic`, `fontNormal`, `fontAntialiased`, `letterSpacing`, `lineHeight`, `lineHeightLength`, `textDecoration`, `textDecorationColor`, `textDecorationThickness`, `textUnderlineOffset`, `textLeft`, `textCenter`, `textRight`, `textTransform`, `uppercase`, `lowercase`, `capitalize`, `textTransformNone`, `tabularNums`, `verticalAlign`, `textOverflowEllipsis`, `truncate`, `wordBreak`, `overflowWrap`, `whiteSpace`, `textWrap`
 - [Visual](#plylangcssvisual): `color`, `background`, `backgroundNone`, `backgroundImage`, `backgroundSize`, `backgroundPosition`, `backgroundRepeat`, `accentColor`, `caretColor`, `fill`, `stroke`, `strokeWidth`, `borderRadius`, `borderTopLeftRadius`, `borderTopRightRadius`, `borderBottomRightRadius`, `borderBottomLeftRadius`, `border`, `borderTop`, `borderRight`, `borderBottom`, `borderLeft`, `borderNone`, `borderTopNone`, `borderRightNone`, `borderBottomNone`, `borderLeftNone`, `borderColor`, `borderTopColor`, `borderRightColor`, `borderBottomColor`, `borderLeftColor`, `borderCollapse`, `borderSpacing`, `outline`, `outlineOffset`, `outlineNone`, `listNone`, `boxShadow`, `opacity`, `objectFit`, `objectPosition`, `isolationIsolate`, `visibilityHidden`, `visibilityVisible`, `transition`, `transitionDuration`, `animation`, `transform`, `transforms`, `translate`, `translateX`, `translateY`, `scale`, `rotate`, `transformOrigin`, `filterCss`, `backdropFilter`, `mixBlendMode`, `willChange`, `cursor`, `pointerEventsNone`, `pointerEventsAuto`, `userSelectNone`, `userSelectAuto`, `userSelectAll`, `appearanceNone`, `resizeNone`, `resizeVertical`, `resizeBoth`, `touchAction`, `content`
-- [Sheet](#plylangcsssheet): `Class`, `Keyframe`, `css`, `toClass`, `styleOf`, `marker`, `className`, `frame`, `keyframes`, `global`, `usedStyleTags`, `moduleStyleTags`, `globalStyleTags`, `resetStyles`
+- [Sheet](#plylangcsssheet): `Style`, `Marker`, `Keyframe`, `none`, `merge`, `styleClass`, `marker`, `markerName`, `mark`, `StyleLike`, `toStyle`, `css`, `frame`, `keyframes`, `global`, `allStyleText`, `allStyleTag`, `usedStyleTags`, `globalStyleTags`, `resetStyles`
+
+---
+
+## @plylang/css/Decl
+
+CSS declaration blueprint (`Decl`), nesting shorthands, and `Selector` application.
+
+Inside `[ ... ] S/css`, property combinators from `Layout`, `Typography`, `Visual`, and `Token`
+build a pure `Decl` blueprint (`Array DeclItem`). Calling `S/css` compiles that blueprint into
+an atomic `Style` (see `@plylang/css/Sheet`).
+
+### Nesting, pseudo-classes, and `Selector`
+
+Local states and `@`-rules have direct shorthands (`S/hover`, `S/focusVisible`, `S/disabled`,
+`S/before`, `S/media`, `S/attrEq`, `S/descendant`, `S/child`). For relational selectors
+(`group` / `peer` / `:has` / `:not` / combined `@media`), build a `Selector` with
+`@plylang/css/Sel` and apply it via `S/when`:
+
+```ply
+.use "@plylang/css" .S ;
+.use "@plylang/css/Sel" .Sel ;
+
+.val cardGroup ( S/Marker ) "card" S/marker ;
+
+.val arrowStyle ( S/Style )
+  [ 0 S/opacity
+    cardGroup Sel/of Sel/hover Sel/in [ 1 S/opacity 4 S/px S/translateX ] S/when
+    "(max-width: 720px)" [ 1 S/opacity ] S/media
+  ] S/css
+;
+```
+
+### Types
+
+#### `.data DeclItem | Prop .name Str .value Str | Nest .template Str .body ( Array DeclItem ) | AtRule .header Str .body ( Array DeclItem ) ;`
+
+Unified AST node for a CSS declaration, an `&`-templated nested selector, or an `@`-rule block.
+
+#### `.alias Decl = ( Array DeclItem ) ;`
+
+Pure declaration blueprint (`Array DeclItem`) built inside `[ ... ] S/css`.
+Compiled into an atomic `Style` (`Map SlotKey AtomClass`) by `S/css`.
+
+#### `.data Selector .selector Str .atRules ( Array Str ) ;`
+
+Composable CSS selector paired with wrapping `@`-rules (`@media`, `@container`, `@supports`).
+Built with `@plylang/css/Sel` and applied inside `[ ... ] S/css` via `S/when`.
+
+### Words
+
+#### `.def emptyDecl ( -- Decl ) ;`
+
+Returns an empty `Decl` blueprint (`<>`).
+
+#### `.def declare ( Decl Str Str -- Decl ) ;`
+
+Appends a raw CSS declaration (`name` under `value`, e.g. `"clip-path" "inset(0)" S/declare`).
+Prefer typed combinators from `Layout`, `Typography`, `Visual`, and `Token`; reserve `declare`
+strictly for CSS properties without a typed combinator.
+
+#### `.def nest ( Decl Str ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under an `&`-templated selector (e.g. `"&:hover"`, `".m1:hover &"`).
+
+#### `.def atRule ( Decl Str ( Decl -- Decl ) -- Decl ) ;`
+
+Wraps declarations inside an `@`-rule header (e.g. `"@media (max-width: 720px)"`).
+
+#### `.def when ( Decl Selector ( Decl -- Decl ) -- Decl ) ;`
+
+Applies declarations under a composed `Selector` (e.g. `cardGroup Sel/of Sel/hover Sel/in [ ... ] S/when`).
+
+#### `.def hover ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&:hover`.
+
+#### `.def focus ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&:focus`.
+
+#### `.def focusVisible ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&:focus-visible`.
+
+#### `.def focusWithin ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&:focus-within`.
+
+#### `.def active ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&:active`.
+
+#### `.def checked ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&:checked`.
+
+#### `.def disabled ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&:disabled`.
+
+#### `.def open ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&[open]` (e.g. `<details open>` or `<dialog open>`).
+
+#### `.def firstChild ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&:first-child`.
+
+#### `.def lastChild ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&:last-child`.
+
+#### `.def before ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&::before`.
+
+#### `.def after ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&::after`.
+
+#### `.def placeholder ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&::placeholder`.
+
+#### `.def selection ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&::selection`.
+
+#### `.def markerPseudo ( Decl ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under `&::marker` (e.g. `<summary>` disclosure triangle or list markers).
+
+#### `.def descendant ( Decl Str ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under a descendant selector (`& <sel>`, e.g. `"a" [ ... ] S/descendant`).
+
+#### `.def child ( Decl Str ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under a direct-child selector (`& > <sel>`, e.g. `"span" [ ... ] S/child`).
+
+#### `.def hasAttr ( Decl Str ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under an attribute presence selector (`&[<attr>]`, e.g. `"disabled" [ ... ] S/hasAttr`).
+
+#### `.def attrEq ( Decl Str Str ( Decl -- Decl ) -- Decl ) ;`
+
+Nests declarations under an attribute value selector (`&[<attr>="<val>"]`, e.g. `"data-state" "open" [ ... ] S/attrEq`).
+
+#### `.def media ( Decl Str ( Decl -- Decl ) -- Decl ) ;`
+
+Wraps declarations in `@media <query>` (e.g. `"(max-width: 720px)" [ ... ] S/media`).
+
+#### `.def container ( Decl Str ( Decl -- Decl ) -- Decl ) ;`
+
+Wraps declarations in `@container <query>` (e.g. `"(min-width: 400px)" [ ... ] S/container`).
+
+#### `.def supports ( Decl Str ( Decl -- Decl ) -- Decl ) ;`
+
+Wraps declarations in `@supports <condition>` (e.g. `"(display: grid)" [ ... ] S/supports`).
 
 ---
 
@@ -87,17 +251,17 @@ Everything except `@plylang/css/Sel` is re-exported from `@plylang/css` (import 
 
 Layout, spacing, sizing, positioning, overflow, scrolling, and container-query combinators.
 
-Every word in this module is a pure `( Style ... -- Style )` transformer re-exported from
-`@plylang/css`. Combine them inside `[ ... ] S/style` (pure recipe) or `[ ... ] S/css`
-(registered `Class`).
+Every word in this module is a pure `( Decl ... -- Decl )` transformer re-exported from
+`@plylang/css`. Multi-side shorthands (`padding`, `paddingYX`, `margin`, `gap`, `inset`,
+`overflow`) expand to longhand properties so merging two atomic `Style` values (e.g.
+`1 S/rem S/padding` followed by `2 S/rem S/paddingLeft`) always overrides cleanly.
 
 ### Examples
 
 ```ply
 .use "@plylang/css" .S ;
 
-' Sticky header bar with flex alignment
-.val headerClass ( S/Class )
+.val headerStyle ( S/Style )
   [ S/sticky S/zero S/top 30 S/zIndex
     S/flexRow S/alignCenter S/alignItems S/spaceBetween S/justifyContent
     1 S/rem 1.5 S/rem S/paddingYX
@@ -105,12 +269,10 @@ Every word in this module is a pure `( Style ... -- Style )` transformer re-expo
   ] S/css
 ;
 
-' Responsive CSS Grid shell with container query
-.val shellClass ( S/Class )
+.val shellStyle ( S/Style )
   [ S/grid "minmax(0, 1fr) 18rem" S/gridTemplateColumns
     2 S/rem S/gap
     72 S/rem S/maxWidth S/auto S/marginX
-    "inline-size" S/containerType
     "(max-width: 48rem)" [ "1fr" S/gridTemplateColumns ] S/media
   ] S/css
 ;
@@ -118,391 +280,391 @@ Every word in this module is a pure `( Style ... -- Style )` transformer re-expo
 
 ### Words
 
-#### `.def flexRow ( Style -- Style ) ;`
+#### `.def flexRow ( Decl -- Decl ) ;`
 
 Sets `display: flex; flex-direction: row`.
 
-#### `.def flexRowReverse ( Style -- Style ) ;`
+#### `.def flexRowReverse ( Decl -- Decl ) ;`
 
 Sets `display: flex; flex-direction: row-reverse`.
 
-#### `.def flexColumn ( Style -- Style ) ;`
+#### `.def flexColumn ( Decl -- Decl ) ;`
 
 Sets `display: flex; flex-direction: column`.
 
-#### `.def flexColumnReverse ( Style -- Style ) ;`
+#### `.def flexColumnReverse ( Decl -- Decl ) ;`
 
 Sets `display: flex; flex-direction: column-reverse`.
 
-#### `.def flexWrap ( Style -- Style ) ;`
+#### `.def flexWrap ( Decl -- Decl ) ;`
 
 Sets `flex-wrap: wrap`.
 
-#### `.def flexNowrap ( Style -- Style ) ;`
+#### `.def flexNowrap ( Decl -- Decl ) ;`
 
 Sets `flex-wrap: nowrap`.
 
-#### `.def block ( Style -- Style ) ;`
+#### `.def block ( Decl -- Decl ) ;`
 
 Sets `display: block`.
 
-#### `.def inline ( Style -- Style ) ;`
+#### `.def inline ( Decl -- Decl ) ;`
 
 Sets `display: inline`.
 
-#### `.def inlineBlock ( Style -- Style ) ;`
+#### `.def inlineBlock ( Decl -- Decl ) ;`
 
 Sets `display: inline-block`.
 
-#### `.def inlineFlex ( Style -- Style ) ;`
+#### `.def inlineFlex ( Decl -- Decl ) ;`
 
 Sets `display: inline-flex`.
 
-#### `.def grid ( Style -- Style ) ;`
+#### `.def grid ( Decl -- Decl ) ;`
 
 Sets `display: grid`.
 
-#### `.def inlineGrid ( Style -- Style ) ;`
+#### `.def inlineGrid ( Decl -- Decl ) ;`
 
 Sets `display: inline-grid`.
 
-#### `.def displayContents ( Style -- Style ) ;`
+#### `.def displayContents ( Decl -- Decl ) ;`
 
 Sets `display: contents` (box disappears while children remain in layout).
 
-#### `.def hidden ( Style -- Style ) ;`
+#### `.def hidden ( Decl -- Decl ) ;`
 
 Sets `display: none`.
 
-#### `.def hiddenImportant ( Style -- Style ) ;`
+#### `.def hiddenImportant ( Decl -- Decl ) ;`
 
 Sets `display: none !important`.
 
-#### `.def borderBox ( Style -- Style ) ;`
+#### `.def borderBox ( Decl -- Decl ) ;`
 
 Sets `box-sizing: border-box`.
 
-#### `.def flex ( Style Str -- Style ) ;`
+#### `.def flex ( Decl Str -- Decl ) ;`
 
 Sets the `flex` shorthand (e.g. `"1 1 auto" S/flex`).
 
-#### `.def flexGrow ( Style Num -- Style ) ;`
+#### `.def flexGrow ( Decl Num -- Decl ) ;`
 
 Sets `flex-grow`.
 
-#### `.def flexShrink ( Style Num -- Style ) ;`
+#### `.def flexShrink ( Decl Num -- Decl ) ;`
 
 Sets `flex-shrink`.
 
-#### `.def flexBasis ( Style Length -- Style ) ;`
+#### `.def flexBasis ( Decl Length -- Decl ) ;`
 
 Sets `flex-basis`.
 
-#### `.def order ( Style Num -- Style ) ;`
+#### `.def order ( Decl Num -- Decl ) ;`
 
 Sets flex/grid item `order`.
 
-#### `.def gridTemplateColumns ( Style Str -- Style ) ;`
+#### `.def gridTemplateColumns ( Decl Str -- Decl ) ;`
 
 Sets `grid-template-columns` (e.g. `"repeat(3, 1fr)" S/gridTemplateColumns`).
 
-#### `.def gridTemplateRows ( Style Str -- Style ) ;`
+#### `.def gridTemplateRows ( Decl Str -- Decl ) ;`
 
 Sets `grid-template-rows`.
 
-#### `.def gridAutoColumns ( Style Str -- Style ) ;`
+#### `.def gridAutoColumns ( Decl Str -- Decl ) ;`
 
 Sets `grid-auto-columns`.
 
-#### `.def gridAutoRows ( Style Str -- Style ) ;`
+#### `.def gridAutoRows ( Decl Str -- Decl ) ;`
 
 Sets `grid-auto-rows`.
 
-#### `.def gridAutoFlow ( Style Str -- Style ) ;`
+#### `.def gridAutoFlow ( Decl Str -- Decl ) ;`
 
 Sets `grid-auto-flow` (e.g. `"column"`, `"dense"`).
 
-#### `.def gridColumn ( Style Str -- Style ) ;`
+#### `.def gridColumn ( Decl Str -- Decl ) ;`
 
 Sets `grid-column` (e.g. `"1 / -1"`).
 
-#### `.def gridRow ( Style Str -- Style ) ;`
+#### `.def gridRow ( Decl Str -- Decl ) ;`
 
 Sets `grid-row`.
 
-#### `.def gridArea ( Style Str -- Style ) ;`
+#### `.def gridArea ( Decl Str -- Decl ) ;`
 
 Sets `grid-area`.
 
-#### `.def alignItems ( Style Align -- Style ) ;`
+#### `.def alignItems ( Decl Align -- Decl ) ;`
 
 Sets `align-items` (e.g. `S/alignCenter S/alignItems`).
 
-#### `.def alignSelf ( Style Align -- Style ) ;`
+#### `.def alignSelf ( Decl Align -- Decl ) ;`
 
 Sets `align-self`.
 
-#### `.def alignContent ( Style Justify -- Style ) ;`
+#### `.def alignContent ( Decl Justify -- Decl ) ;`
 
 Sets `align-content`.
 
-#### `.def justifyContent ( Style Justify -- Style ) ;`
+#### `.def justifyContent ( Decl Justify -- Decl ) ;`
 
 Sets `justify-content` (e.g. `S/spaceBetween S/justifyContent`).
 
-#### `.def justifySelf ( Style Justify -- Style ) ;`
+#### `.def justifySelf ( Decl Justify -- Decl ) ;`
 
 Sets `justify-self`.
 
-#### `.def justifyItems ( Style Align -- Style ) ;`
+#### `.def justifyItems ( Decl Align -- Decl ) ;`
 
 Sets `justify-items`.
 
-#### `.def placeItems ( Style Align -- Style ) ;`
+#### `.def placeItems ( Decl Align -- Decl ) ;`
 
 Sets `place-items`.
 
-#### `.def placeContent ( Style Justify -- Style ) ;`
+#### `.def placeContent ( Decl Justify -- Decl ) ;`
 
 Sets `place-content`.
 
-#### `.def placeSelf ( Style Align -- Style ) ;`
+#### `.def placeSelf ( Decl Align -- Decl ) ;`
 
 Sets `place-self`.
 
-#### `.def gap ( Style Length -- Style ) ;`
+#### `.def gap ( Decl Length -- Decl ) ;`
 
-Sets `gap` between flex or grid items.
+Sets `gap` between flex or grid items (1 compact atom; overridden by `rowGap` / `columnGap`).
 
-#### `.def rowGap ( Style Length -- Style ) ;`
+#### `.def rowGap ( Decl Length -- Decl ) ;`
 
 Sets `row-gap`.
 
-#### `.def columnGap ( Style Length -- Style ) ;`
+#### `.def columnGap ( Decl Length -- Decl ) ;`
 
 Sets `column-gap`.
 
-#### `.def padding ( Style Length -- Style ) ;`
+#### `.def padding ( Decl Length -- Decl ) ;`
 
-Sets `padding` on all four sides.
+Sets `padding` on all four sides (1 compact atom; overridden by `paddingX`/`paddingY`/`paddingTop`/...).
 
-#### `.def paddingX ( Style Length -- Style ) ;`
+#### `.def paddingX ( Decl Length -- Decl ) ;`
 
 Sets `padding-left` and `padding-right` to the same length.
 
-#### `.def paddingY ( Style Length -- Style ) ;`
+#### `.def paddingY ( Decl Length -- Decl ) ;`
 
 Sets `padding-top` and `padding-bottom` to the same length.
 
-#### `.def paddingYX ( Style Length Length -- Style ) ;`
+#### `.def paddingYX ( Decl Length Length -- Decl ) ;`
 
-Sets vertical and horizontal padding (`padding: <y> <x>`).
+Sets vertical and horizontal padding (`padding: <y> <x>`, 1 compact atom).
 
-#### `.def paddingTop ( Style Length -- Style ) ;`
+#### `.def paddingTop ( Decl Length -- Decl ) ;`
 
 Sets `padding-top`.
 
-#### `.def paddingRight ( Style Length -- Style ) ;`
+#### `.def paddingRight ( Decl Length -- Decl ) ;`
 
 Sets `padding-right`.
 
-#### `.def paddingBottom ( Style Length -- Style ) ;`
+#### `.def paddingBottom ( Decl Length -- Decl ) ;`
 
 Sets `padding-bottom`.
 
-#### `.def paddingLeft ( Style Length -- Style ) ;`
+#### `.def paddingLeft ( Decl Length -- Decl ) ;`
 
 Sets `padding-left`.
 
-#### `.def margin ( Style Length -- Style ) ;`
+#### `.def margin ( Decl Length -- Decl ) ;`
 
-Sets `margin` on all four sides.
+Sets `margin` on all four sides (1 compact atom; overridden by `marginX`/`marginY`/`marginTop`/...).
 
-#### `.def marginX ( Style Length -- Style ) ;`
+#### `.def marginX ( Decl Length -- Decl ) ;`
 
 Sets `margin-left` and `margin-right` to the same length (e.g. `S/auto S/marginX`).
 
-#### `.def marginY ( Style Length -- Style ) ;`
+#### `.def marginY ( Decl Length -- Decl ) ;`
 
 Sets `margin-top` and `margin-bottom` to the same length.
 
-#### `.def marginYX ( Style Length Length -- Style ) ;`
+#### `.def marginYX ( Decl Length Length -- Decl ) ;`
 
-Sets vertical and horizontal margin (`margin: <y> <x>`).
+Sets vertical and horizontal margin (`margin: <y> <x>`, 1 compact atom).
 
-#### `.def marginTop ( Style Length -- Style ) ;`
+#### `.def marginTop ( Decl Length -- Decl ) ;`
 
 Sets `margin-top`.
 
-#### `.def marginRight ( Style Length -- Style ) ;`
+#### `.def marginRight ( Decl Length -- Decl ) ;`
 
 Sets `margin-right`.
 
-#### `.def marginBottom ( Style Length -- Style ) ;`
+#### `.def marginBottom ( Decl Length -- Decl ) ;`
 
 Sets `margin-bottom`.
 
-#### `.def marginLeft ( Style Length -- Style ) ;`
+#### `.def marginLeft ( Decl Length -- Decl ) ;`
 
 Sets `margin-left`.
 
-#### `.def width ( Style Length -- Style ) ;`
+#### `.def width ( Decl Length -- Decl ) ;`
 
 Sets `width`.
 
-#### `.def maxWidth ( Style Length -- Style ) ;`
+#### `.def maxWidth ( Decl Length -- Decl ) ;`
 
 Sets `max-width`.
 
-#### `.def minWidth ( Style Length -- Style ) ;`
+#### `.def minWidth ( Decl Length -- Decl ) ;`
 
 Sets `min-width`.
 
-#### `.def height ( Style Length -- Style ) ;`
+#### `.def height ( Decl Length -- Decl ) ;`
 
 Sets `height`.
 
-#### `.def maxHeight ( Style Length -- Style ) ;`
+#### `.def maxHeight ( Decl Length -- Decl ) ;`
 
 Sets `max-height`.
 
-#### `.def minHeight ( Style Length -- Style ) ;`
+#### `.def minHeight ( Decl Length -- Decl ) ;`
 
 Sets `min-height`.
 
-#### `.def boxSize ( Style Length -- Style ) ;`
+#### `.def boxSize ( Decl Length -- Decl ) ;`
 
 Sets equal `width` and `height` (e.g. `2 S/rem S/boxSize`).
 
-#### `.def aspectRatio ( Style Str -- Style ) ;`
+#### `.def aspectRatio ( Decl Str -- Decl ) ;`
 
 Sets `aspect-ratio` (e.g. `"16 / 9" S/aspectRatio`).
 
-#### `.def positionStatic ( Style -- Style ) ;`
+#### `.def positionStatic ( Decl -- Decl ) ;`
 
 Sets `position: static`.
 
-#### `.def relative ( Style -- Style ) ;`
+#### `.def relative ( Decl -- Decl ) ;`
 
 Sets `position: relative`.
 
-#### `.def absolute ( Style -- Style ) ;`
+#### `.def absolute ( Decl -- Decl ) ;`
 
 Sets `position: absolute`.
 
-#### `.def fixed ( Style -- Style ) ;`
+#### `.def fixed ( Decl -- Decl ) ;`
 
 Sets `position: fixed`.
 
-#### `.def sticky ( Style -- Style ) ;`
+#### `.def sticky ( Decl -- Decl ) ;`
 
 Sets `position: sticky`.
 
-#### `.def inset ( Style Length -- Style ) ;`
+#### `.def inset ( Decl Length -- Decl ) ;`
 
-Sets `inset` on all four edges (e.g. `S/zero S/inset`).
+Sets `inset` on all four edges (1 compact atom, e.g. `S/zero S/inset`).
 
-#### `.def insetX ( Style Length -- Style ) ;`
+#### `.def insetX ( Decl Length -- Decl ) ;`
 
 Sets `left` and `right` to the same length.
 
-#### `.def insetY ( Style Length -- Style ) ;`
+#### `.def insetY ( Decl Length -- Decl ) ;`
 
 Sets `top` and `bottom` to the same length.
 
-#### `.def top ( Style Length -- Style ) ;`
+#### `.def top ( Decl Length -- Decl ) ;`
 
 Sets `top`.
 
-#### `.def right ( Style Length -- Style ) ;`
+#### `.def right ( Decl Length -- Decl ) ;`
 
 Sets `right`.
 
-#### `.def bottom ( Style Length -- Style ) ;`
+#### `.def bottom ( Decl Length -- Decl ) ;`
 
 Sets `bottom`.
 
-#### `.def left ( Style Length -- Style ) ;`
+#### `.def left ( Decl Length -- Decl ) ;`
 
 Sets `left`.
 
-#### `.def zIndex ( Style Num -- Style ) ;`
+#### `.def zIndex ( Decl Num -- Decl ) ;`
 
 Sets `z-index`.
 
-#### `.def overflow ( Style Overflow -- Style ) ;`
+#### `.def overflow ( Decl Overflow -- Decl ) ;`
 
-Sets `overflow` using a typed `Overflow` keyword.
+Sets `overflow` using a typed `Overflow` keyword (1 compact atom; overridden by `overflowX`/`overflowY`).
 
-#### `.def overflowX ( Style Overflow -- Style ) ;`
+#### `.def overflowX ( Decl Overflow -- Decl ) ;`
 
 Sets `overflow-x` using a typed `Overflow` keyword.
 
-#### `.def overflowY ( Style Overflow -- Style ) ;`
+#### `.def overflowY ( Decl Overflow -- Decl ) ;`
 
 Sets `overflow-y` using a typed `Overflow` keyword.
 
-#### `.def overflowAuto ( Style -- Style ) ;`
+#### `.def overflowAuto ( Decl -- Decl ) ;`
 
-Shorthand for `overflow: auto`.
+Sets `overflow: auto`.
 
-#### `.def overflowHidden ( Style -- Style ) ;`
+#### `.def overflowHidden ( Decl -- Decl ) ;`
 
-Shorthand for `overflow: hidden`.
+Sets `overflow: hidden`.
 
-#### `.def overflowXAuto ( Style -- Style ) ;`
+#### `.def overflowXAuto ( Decl -- Decl ) ;`
 
-Shorthand for `overflow-x: auto`.
+Sets `overflow-x: auto`.
 
-#### `.def overflowXClip ( Style -- Style ) ;`
+#### `.def overflowXClip ( Decl -- Decl ) ;`
 
-Shorthand for `overflow-x: clip`.
+Sets `overflow-x: clip`.
 
-#### `.def overflowYAuto ( Style -- Style ) ;`
+#### `.def overflowYAuto ( Decl -- Decl ) ;`
 
-Shorthand for `overflow-y: auto`.
+Sets `overflow-y: auto`.
 
-#### `.def overflowYHidden ( Style -- Style ) ;`
+#### `.def overflowYHidden ( Decl -- Decl ) ;`
 
-Shorthand for `overflow-y: hidden`.
+Sets `overflow-y: hidden`.
 
-#### `.def scrollMargin ( Style Length -- Style ) ;`
+#### `.def scrollMargin ( Decl Length -- Decl ) ;`
 
 Sets `scroll-margin` on all four sides.
 
-#### `.def scrollMarginTop ( Style Length -- Style ) ;`
+#### `.def scrollMarginTop ( Decl Length -- Decl ) ;`
 
 Sets `scroll-margin-top` (useful for anchor targets below a sticky header).
 
-#### `.def scrollPadding ( Style Length -- Style ) ;`
+#### `.def scrollPadding ( Decl Length -- Decl ) ;`
 
 Sets `scroll-padding` on all four sides.
 
-#### `.def scrollPaddingTop ( Style Length -- Style ) ;`
+#### `.def scrollPaddingTop ( Decl Length -- Decl ) ;`
 
 Sets `scroll-padding-top`.
 
-#### `.def scrollSmooth ( Style -- Style ) ;`
+#### `.def scrollSmooth ( Decl -- Decl ) ;`
 
 Sets `scroll-behavior: smooth`.
 
-#### `.def scrollSnapType ( Style Str -- Style ) ;`
+#### `.def scrollSnapType ( Decl Str -- Decl ) ;`
 
 Sets `scroll-snap-type` (e.g. `"x mandatory"`).
 
-#### `.def scrollSnapAlign ( Style Str -- Style ) ;`
+#### `.def scrollSnapAlign ( Decl Str -- Decl ) ;`
 
 Sets `scroll-snap-align` (e.g. `"start"`, `"center"`).
 
-#### `.def overscrollBehavior ( Style Str -- Style ) ;`
+#### `.def overscrollBehavior ( Decl Str -- Decl ) ;`
 
 Sets `overscroll-behavior` (e.g. `"contain"`, `"none"`).
 
-#### `.def containerType ( Style Str -- Style ) ;`
+#### `.def containerType ( Decl Str -- Decl ) ;`
 
 Sets `container-type` (e.g. `"inline-size"`) to enable `@container` queries on descendants.
 
-#### `.def containerName ( Style Str -- Style ) ;`
+#### `.def containerName ( Decl Str -- Decl ) ;`
 
 Sets `container-name` for named `@container` queries.
 
@@ -514,44 +676,40 @@ Concatenative CSS `Selector` algebra for relational, pseudo-class, and `@`-rule 
 
 Import qualified as `.use "@plylang/css/Sel" .Sel ;` (kept separate from `@plylang/css` so
 words like `Sel/hover`, `Sel/disabled`, and `Sel/media` do not collide with `S/hover`).
-Apply a built `Selector` to a `Style` via `S/when` (quotation) or `S/whenStyle` (pure `Style`).
+Apply a built `Selector` inside `[ ... ] S/css` via `S/when`.
 
-### Bottom-up: child reacts to an ancestor, parent, or sibling
+### Bottom-up: child reacts to an ancestor, parent, or sibling (`group` / `peer`)
 
-`Sel/of` accepts **any registered `Class`** — you can point straight at an existing `cardClass`:
+Because atomic styles consist of many single-property classes, attach a `Marker` (`S/marker`)
+to the parent or sibling (via `S/mark`) and target it from children with `Sel/of`:
 
 ```ply
 .use "@plylang/css" .S ;
 .use "@plylang/css/Sel" .Sel ;
 
-.val cardClass ( S/Class )
-  [ 1 S/rem S/padding 1 S/px S/solid "#e6e0d4" S/hex S/border ] S/css
+.val cardGroup ( S/Marker ) "card" S/marker ;
+.val checkPeer ( S/Marker ) "check" S/marker ;
+
+.val cardStyle ( S/Style )
+  < cardGroup S/mark [ 1 S/rem S/padding ] S/css > S/merge
 ;
 
-.val arrowClass ( S/Class )
+.val arrowStyle ( S/Style )
   [ 0 S/opacity
-    ' Emits `.c<card>:hover .c<arrow>{opacity:1;transform:translateX(4px)}`
-    cardClass Sel/of Sel/hover Sel/in [ 1 S/opacity 4 S/px S/translateX ] S/when
+    ' Emits `.m<card>:hover .a<op>{opacity:1}` and `.m<card>:hover .a<tr>{transform:translateX(4px)}`
+    cardGroup Sel/of Sel/hover Sel/in [ 1 S/opacity 4 S/px S/translateX ] S/when
+    ' Emits `.m<check>:checked ~ .a<col>{color:#7a4b1e}`
+    checkPeer Sel/of Sel/checked Sel/peer [ "#7a4b1e" S/hex S/color ] S/when
   ] S/css
-;
-```
-
-If the target element has no `Class` of its own (e.g. a bare `<details>` or `<input>`), create
-a declaration-free marker with `S/marker`:
-
-```ply
-.val checkPeer ( S/Class ) "check" S/marker ;
-.val labelClass ( S/Class )
-  [ checkPeer Sel/of Sel/checked Sel/peer [ "#7a4b1e" S/hex S/color ] S/when ] S/css
 ;
 ```
 
 ### Top-down, `:has(...)`, `:not(...)`, and combined `@media`
 
 ```ply
-.val formFieldClass ( S/Class )
-  [ ' Parent reacts when a child input is invalid: `&:has(.c<input>:invalid)`
-    Sel/self inputClass Sel/of Sel/invalid Sel/has [ "#b91c1c" S/hex S/borderColor ] S/when
+.val formFieldStyle ( S/Style )
+  [ ' Parent reacts when a child input is invalid: `&:has(.m<input>:invalid)`
+    Sel/self inputMark Sel/of Sel/invalid Sel/has [ "#b91c1c" S/hex S/borderColor ] S/when
     ' Hover only when not disabled and on wide viewports
     Sel/self "(min-width: 768px)" Sel/media [ Sel/disabled ] Sel/not Sel/hover
       [ "#fffdf8" S/hex S/background ] S/when
@@ -565,9 +723,9 @@ a declaration-free marker with `S/marker`:
 
 Current element selector (`&`).
 
-#### `.def of ( Class -- Selector ) ;`
+#### `.def of ( Marker -- Selector ) ;`
 
-Selector targeting any registered `Class` or `marker` (`.c...` / `.m...`).
+Selector targeting a `Marker` (`.m<hash>`).
 
 #### `.def tag ( Str -- Selector ) ;`
 
@@ -667,11 +825,11 @@ Appends attribute equality selector (`[<name>="<value>"]`).
 
 #### `.def in ( Selector -- Selector ) ;`
 
-Descendant of context (`P &`, e.g. `cardClass Sel/of Sel/hover Sel/in`).
+Descendant of context (`P &`, e.g. `cardGroup Sel/of Sel/hover Sel/in`).
 
 #### `.def direct ( Selector -- Selector ) ;`
 
-Direct child of context (`P > &`, e.g. `detailsMarker Sel/of Sel/open Sel/direct`).
+Direct child of context (`P > &`, e.g. `detailsMark Sel/of Sel/open Sel/direct`).
 
 #### `.def peer ( Selector -- Selector ) ;`
 
@@ -683,7 +841,7 @@ Adjacent sibling immediately after context (`P + &`).
 
 #### `.def to ( Selector Selector -- Selector ) ;`
 
-Descendant target (`A B`, e.g. `Sel/self Sel/hover arrowClass Sel/of Sel/to`).
+Descendant target (`A B`, e.g. `Sel/self Sel/hover arrowMark Sel/of Sel/to`).
 
 #### `.def toDirect ( Selector Selector -- Selector ) ;`
 
@@ -707,7 +865,7 @@ Negation (`A:not(...)`, e.g. `Sel/self [ Sel/disabled ] Sel/not`).
 
 #### `.def has ( Selector Selector -- Selector ) ;`
 
-Relational `:has(...)` (`A:has(B)`, e.g. `Sel/self inputClass Sel/of Sel/invalid Sel/has`).
+Relational `:has(...)` (`A:has(B)`, e.g. `Sel/self inputMark Sel/of Sel/invalid Sel/has`).
 
 #### `.def media ( Selector Str -- Selector ) ;`
 
@@ -723,344 +881,173 @@ Wraps the selector in `@supports <condition>`.
 
 ### Re-exports
 
-- [Style](#plylangcssstyle): `Selector`, `when`, `whenStyle`
+- [Decl](#plylangcssdecl): `Selector`, `when`
 
 ---
 
 ## @plylang/css/Sheet
 
-Stylesheet registration (`Class`, `marker`, `keyframes`, `global`) and SSR style extraction.
+Atomic CSS compilation (`css`), `Style` Monoid (`concat`, `merge`, `none`), `Marker`, `@keyframes`, `global`, and sorted CSS emission.
 
-### `Style` vs `Class`
+### Atomic `Style` Monoid
 
-- `Style` (`@plylang/css/Style`) is a pure, composable recipe that registers nothing.
-- `Class` is a **registered CSS class** (`.c<hash>`) backed by the stylesheet registry and
-  attached to HTML elements via `S/className` or `@plylang/kit`'s `classed`.
+Every call to `[ ... ] S/css` compiles declarations into one atomic rule per CSS property per
+selector/media context (e.g. `.x4k9m2p1{display:flex}`, `.x1htbm6r:hover{color:#020a0e}`)
+and returns a `Style` (`Map SlotKey AtomClass`).
 
-Use `S/css` to register a class directly from a quotation, or `S/toClass` to register a
-pre-composed `Style` value (`[ ... ] S/css` is equivalent to `[ ... ] S/style S/toClass`).
-
-### Build rule for `kit build`
-
-At build time, `ply-kit` extracts static `.css` chunks by importing every compiled module and
-reading everything registered at module load time. In the browser, `@plylang/css/Sheet` only
-computes deterministic FNV-1a class names without injecting `<style>` tags.
-
-Therefore, **always register `Class` values in top-level `.val` bindings** — never call `S/css`
-or `S/toClass` dynamically inside a render function:
+Because `Style` is a `Monoid` under right-biased `concat` (with `S/none` as identity), you can
+freely combine pre-registered `.val` styles at render time — in both SSR (`Html`) and reactive
+islands (`View`) — without creating new CSS rules or risking specificity conflicts:
 
 ```ply
 .use "@plylang/prelude" concat ;
 .use "@plylang/css" .S ;
 
-' Share common declarations as a pure Style recipe
-.val tabBase ( S/Style ) [ 0.5 S/rem S/paddingX S/cursorPointer S/cursor ] S/style ;
-
-' Register each concrete variant as a top-level .val Class
-.val tabIdle ( S/Class ) tabBase S/toClass ;
-.val tabActive ( S/Class ) [ tabBase concat 700 S/fontWeight ] S/css ;
-
-' Choose between the registered Classes at render time
-.def tabClass ( Bool -- S/Class ) [ tabActive ] [ tabIdle ] if ;
-```
-
-### Extending an existing `Class`, `@keyframes`, `global`, and `marker`
-
-```ply
-' Extract Style from an existing Class to build a new .val Class
-.val activeCard ( S/Class )
-  [ cardClass S/styleOf concat "#7a4b1e" S/hex S/borderColor ] S/css
+' Register atomic styles at module top level so `kit build` extracts every atom
+.val btnBase ( S/Style )
+  [ S/inlineFlex S/alignCenter S/alignItems
+    0.5 S/rem 1 S/rem S/paddingYX
+    "#f0f2f4" S/hex S/background
+    "#020a0e" S/hex S/color
+  ] S/css
 ;
 
-' Register @keyframes and attach the returned animation name
+' Delta override — only declare what changes!
+.val btnActive ( S/Style )
+  [ "#020a0e" S/hex S/background
+    "#f0f2f4" S/hex S/color
+  ] S/css
+;
+
+' Combine any number of styles cleanly; later atoms evict conflicting earlier ones
+.val activeBtn ( S/Style ) < btnBase btnActive > S/merge ;
+```
+
+### Deterministic CSS priority order
+
+When emitted via `allStyleText`, `allStyleTag`, or `usedStyleTags`, rules are sorted strictly by
+priority so cascade order never depends on module import order:
+`keyframes` < `global` < base atoms < `::pseudo` < `[attr]` < LVHA (`:hover` < `:focus` <
+`:focus-within` < `:focus-visible` < `:active` < `:disabled`) < relational/descendant <
+`@supports` < `@container` < `@media` (narrower `max-width` and wider `min-width` win).
+Adjacent rules sharing the same `@`-rule header are grouped into a single `@`-block.
+
+### Markers, `@keyframes`, and `global`
+
+```ply
+.val cardGroup ( S/Marker ) "card" S/marker ;
+.val cardStyle ( S/Style ) < cardGroup S/mark [ 1 S/rem S/padding ] S/css > S/merge ;
+
 .val fadeIn ( Str )
   [ "from" [ 0 S/opacity ] S/frame
-    "to" [ 1 S/opacity ] S/frame
+    "to"   [ 1 S/opacity ] S/frame
   ] S/keyframes
 ;
 
-' Register a global reset rule at module top level
-.val resetBody ( Unit )
-  "body" [ S/zero S/margin S/fontAntialiased ] S/global
-;
-
-' Declaration-free marker class (only needed when the target element has no Class of its own)
-.val detailsMarker ( S/Class ) "accordion" S/marker ;
+.val resetBody ( Unit ) "body" [ S/zero S/margin S/fontAntialiased ] S/global ;
 ```
 
 ### Types
 
-#### `.data Class .name Str .body Style ;`
+#### `.newtype Style = ( Map Str Str ) ;`
 
-A registered CSS class pairing its deterministic hashed name (`.c...`) with its `Style` items.
+An atomic CSS style mapping each `(atRules, selector, property)` slot to its hashed class name (`x<hash>`).
+Forms a right-biased `Monoid` (`concat` / `S/merge` / `S/none`) where later atoms evict conflicting earlier ones.
 
-#### `.data Keyframe .stop Str .body Style ;`
+#### `.data Marker .name Str ;`
 
-One stop inside a `@keyframes` animation, pairing an offset label (`"from"`, `"50%"`, `"to"`) with its `Style`.
+A deterministic, declaration-free marker class (`m<hash>`) for targeting ancestors or siblings via `Sel/of`.
+Attach to elements with `S/mark` (or directly via `StyleLike`).
+
+#### `.data Keyframe .stop Str .body Decl ;`
+
+One stop inside a `@keyframes` animation, pairing an offset label (`"from"`, `"50%"`, `"to"`) with its `Decl`.
+
+### Classes
+
+#### `.class StyleLike s ;`
+
+Polymorphic conversion into a `Style`, implemented for `Style`, `Array Style`, `Maybe Style`, and `Marker`.
+
+- `.toStyle ( StyleLike s => s -- Style )` — Converts a `StyleLike` value into an atomic `Style`.
+
+### Instances
+
+- `Setoid SortKey`
+- `Ord SortKey`
+- `Semigroup Style`
+- `Monoid Style`
+- `Setoid Style`
+- `StyleLike Style`
+- `StyleLike ( Array Style )`
+- `StyleLike ( Maybe Style )`
+- `StyleLike Marker`
 
 ### Words
 
-#### `.def toClass ( Style -- Class ) ;`
+#### `.def none ( -- Style ) ;`
 
-Registers a pure `Style` value as a hashed CSS `Class`. Call in top-level `.val` bindings.
+Empty atomic `Style` with no atoms (Monoid identity for `concat` and `S/merge`).
 
-#### `.def styleOf ( Class -- Style ) ;`
+#### `.def merge ( ( Array Style ) -- Style ) ;`
 
-Extracts the underlying pure `Style` recipe from a registered `Class` for further composition.
+Combines an array of `Style` values left-to-right (later atoms evict conflicting earlier ones).
 
-#### `.def css ( ( Style -- Style ) -- Class ) ;`
+#### `.def styleClass ( Style -- Str ) ;`
 
-Evaluates a style quotation and registers it as a hashed CSS `Class` (shorthand for `S/style S/toClass`).
-Call in top-level `.val` bindings so `kit build` extracts the rule into static CSS.
+Converts a `Style` into a space-separated HTML `class` attribute string (deterministically ordered).
 
-#### `.def marker ( Str -- Class ) ;`
+#### `.def marker ( Str -- Marker ) ;`
 
-Creates a deterministic declaration-free marker `Class` (`.m<hash>`), emitting no `<style>` tag.
-Only needed when targeting an element with `Sel/of` that has no `Class` of its own (e.g. a bare `<details>` or `<input>`).
+Creates a deterministic declaration-free `Marker` (`m<hash>`) that emits no CSS rule.
+Use with `Sel/of` for `group` / `peer` / `:has` selectors and attach to elements via `S/mark`.
 
-#### `.def className ( Class -- Str ) ;`
+#### `.def markerName ( Marker -- Str ) ;`
 
-Returns the generated CSS class name string (e.g. `"c1a2b3c"` or `"m9x8y7z"`).
+Returns the generated marker class name string (e.g. `"m7a2c9q3"`).
 
-#### `.def frame ( ( Array Keyframe ) Str ( Style -- Style ) -- ( Array Keyframe ) ) ;`
+#### `.def mark ( Marker -- Style ) ;`
 
-Adds one stop (offset label + style quotation) to a `@keyframes` stop list.
+Wraps a `Marker` into a `Style` so it can be combined with `concat` / `S/merge`.
+
+#### `.def css ( ( Decl -- Decl ) -- Style ) ;`
+
+Compiles a declaration quotation into an atomic `Style`, registering each atom in the sheet.
+Call in top-level `.val` bindings so `kit build` extracts every atom into static CSS.
+
+#### `.def frame ( ( Array Keyframe ) Str ( Decl -- Decl ) -- ( Array Keyframe ) ) ;`
+
+Adds one stop (offset label + declaration quotation) to a `@keyframes` stop list.
 
 #### `.def keyframes ( ( ( Array Keyframe ) -- ( Array Keyframe ) ) -- Str ) ;`
 
-Registers a `@keyframes` animation in the global sheet and returns its hashed animation name (`"k..."`).
+Registers a `@keyframes` animation (priority `0`) and returns its hashed animation name (`"k..."`).
 
-#### `.def global ( Str ( Style -- Style ) -- Unit ) ;`
+#### `.def global ( Str ( Decl -- Decl ) -- Unit ) ;`
 
-Registers a classless global CSS rule for the given selector (e.g. `"body"` or `"html"`).
+Registers a classless global CSS rule (priority `10`, always before all atomic rules).
+
+#### `.def allStyleText ( -- Str ) ;`
+
+Returns all registered rules (keyframes, globals, and atoms) sorted by priority as a single CSS string.
+Used by `kit build` to emit one deduplicated, cacheable `app.<hash>.css` file.
+
+#### `.def allStyleTag ( -- Str ) ;`
+
+Returns a single `<style data-css="app">` tag containing all registered rules sorted by priority.
+Used in dev mode so dynamic island states are always styled without per-module chunk hacks.
 
 #### `.def usedStyleTags ( Str -- Str ) ;`
 
-Returns `<style data-css="...">` tags for every registered class referenced in the rendered HTML.
-
-#### `.def moduleStyleTags ( Str -- Str ) ;`
-
-Returns `<style data-css="...">` tags for every class belonging to any module whose classes appear
-in the rendered HTML. Matches production chunk granularity in dev mode so dynamic island states stay styled.
+Returns a `<style data-css="app">` tag containing only the global rules and atoms referenced in the markup, sorted by priority.
 
 #### `.def globalStyleTags ( -- Str ) ;`
 
-Returns `<style data-css="...">` tags for all registered `@keyframes` and `global` rules.
-
-#### `.def stylesJson ( -- Str ) ;`
-
-Serializes all registered styles as JSON for `kit build` static CSS extraction.
+Returns a `<style data-css="app">` tag containing all registered `@keyframes` and `global` rules.
 
 #### `.def resetStyles ( -- Unit ) ;`
 
-Clears all registered classes, keyframes, and global rules from the in-memory registry (useful in tests).
-
----
-
-## @plylang/css/Style
-
-Pure composable CSS styles (Monoid `Style`), nesting primitives, and `Selector` application.
-
-A `Style` is an immutable `Array StyleItem` — a pure recipe of CSS declarations, nested
-selectors, and `@`-rules. Building or combining `Style` values registers **no CSS**. Registration
-happens only when you finalize a `Style` into a top-level `.val` `Class` via `S/toClass` or
-`S/css` (see `@plylang/css/Sheet`).
-
-### Monoid composition with `concat`
-
-Because `Style` is `Array StyleItem`, it uses standard `concat` from `@plylang/prelude`
-(right overrides left) and `S/emptyStyle` (`<>`) as its identity:
-
-```ply
-.use "@plylang/prelude" concat ;
-.use "@plylang/css" .S ;
-
-' Reusable pure Style recipes (no CSS emitted on their own)
-.val baseBtn ( S/Style )
-  [ S/inlineFlex S/alignCenter S/alignItems
-    0.5 S/rem 1 S/rem S/paddingYX
-    0.25 S/rem S/borderRadius
-    S/cursorPointer S/cursor
-  ] S/style
-;
-
-.val primaryTone ( S/Style )
-  [ "#1c1917" S/hex S/background "#fffdf8" S/hex S/color ] S/style
-;
-
-' 1. Combine pure Style values directly with concat, then finalize to a Class
-.val primaryBtnClass ( S/Class )
-  baseBtn primaryTone concat S/toClass
-;
-
-' 2. Or splice a Style inside a `[ ... ] S/css` block using concat
-.val dangerBtnClass ( S/Class )
-  [ baseBtn concat
-    "#b91c1c" S/hex S/background
-    "#fffdf8" S/hex S/color
-    [ 0.9 S/opacity ] S/hover
-  ] S/css
-;
-```
-
-### Nesting, pseudo-classes, and `Selector`
-
-Simple local states have direct shorthands (`S/hover`, `S/focusVisible`, `S/disabled`,
-`S/before`, `S/media`, `S/attrEq`, `S/descendant`, `S/child`). For relational selectors
-(`group` / `peer` / `:has` / `:not` / combined `@media`), build a `Selector` with
-`@plylang/css/Sel` and apply it via `S/when` or `S/whenStyle`:
-
-```ply
-.use "@plylang/css" .S ;
-.use "@plylang/css/Sel" .Sel ;
-
-.val revealStyle ( S/Style ) [ 1 S/opacity 4 S/px S/translateX ] S/style ;
-
-.val arrowClass ( S/Class )
-  [ 0 S/opacity
-    cardClass Sel/of Sel/hover Sel/in revealStyle S/whenStyle
-    "(max-width: 720px)" [ 1 S/opacity ] S/media
-  ] S/css
-;
-```
-
-### Types
-
-#### `.data StyleItem | Prop .name Str .value Str | Nest .template Str .body ( Array StyleItem ) | AtRule .header Str .body ( Array StyleItem ) ;`
-
-Unified AST node for a CSS declaration, an `&`-templated nested selector, or an `@`-rule block.
-
-#### `.alias Style = ( Array StyleItem ) ;`
-
-Pure, immutable recipe of CSS declarations, nested selectors, and `@`-rules (`Array StyleItem`).
-Composes with standard `concat` (`@plylang/prelude`) and registers no CSS until finalized
-into a `Class` via `S/toClass` or `S/css`.
-
-#### `.data Selector .selector Str .atRules ( Array Str ) ;`
-
-Composable CSS selector paired with wrapping `@`-rules (`@media`, `@container`, `@supports`).
-Built with `@plylang/css/Sel` and applied to a `Style` via `S/when` or `S/whenStyle`.
-
-### Words
-
-#### `.def emptyStyle ( -- Style ) ;`
-
-Returns an empty `Style` with no declarations (`<>`), the Monoid identity for `concat`.
-
-#### `.def style ( ( Style -- Style ) -- Style ) ;`
-
-Evaluates a style quotation on `emptyStyle` into a pure reusable `Style` value.
-Does not register a CSS class; combine with `concat` and finalize with `S/toClass`.
-
-#### `.def declare ( Style Str Str -- Style ) ;`
-
-Appends a raw CSS declaration (`name` under `value`, e.g. `"clip-path" "inset(0)" S/declare`).
-Prefer typed combinators from `Layout`, `Typography`, `Visual`, and `Token`; reserve `declare`
-strictly for CSS properties without a typed combinator.
-
-#### `.def nest ( Style Str ( Style -- Style ) -- Style ) ;`
-
-Nests a style block under an `&`-templated selector (e.g. `"&:hover"`, `".card:hover &"`).
-
-#### `.def atRule ( Style Str ( Style -- Style ) -- Style ) ;`
-
-Wraps a style block inside an `@`-rule header (e.g. `"@media (max-width: 720px)"`).
-
-#### `.def whenStyle ( Style Selector Style -- Style ) ;`
-
-Applies a pure `Style` value under a composed `Selector` (selector template + any `@`-rules).
-
-#### `.def when ( Style Selector ( Style -- Style ) -- Style ) ;`
-
-Applies a style quotation under a composed `Selector` (e.g. `cardClass Sel/of Sel/hover Sel/in [ ... ] S/when`).
-
-#### `.def hover ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&:hover`.
-
-#### `.def focus ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&:focus`.
-
-#### `.def focusVisible ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&:focus-visible`.
-
-#### `.def focusWithin ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&:focus-within`.
-
-#### `.def active ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&:active`.
-
-#### `.def checked ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&:checked`.
-
-#### `.def disabled ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&:disabled`.
-
-#### `.def open ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&[open]` (e.g. `<details open>` or `<dialog open>`).
-
-#### `.def firstChild ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&:first-child`.
-
-#### `.def lastChild ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&:last-child`.
-
-#### `.def before ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&::before`.
-
-#### `.def after ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&::after`.
-
-#### `.def placeholder ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&::placeholder`.
-
-#### `.def selection ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&::selection`.
-
-#### `.def markerPseudo ( Style ( Style -- Style ) -- Style ) ;`
-
-Nests styles under `&::marker` (e.g. `<summary>` disclosure triangle or list markers).
-
-#### `.def descendant ( Style Str ( Style -- Style ) -- Style ) ;`
-
-Nests styles under a descendant selector (`& <sel>`, e.g. `"a" [ ... ] S/descendant`).
-
-#### `.def child ( Style Str ( Style -- Style ) -- Style ) ;`
-
-Nests styles under a direct-child selector (`& > <sel>`, e.g. `"span" [ ... ] S/child`).
-
-#### `.def hasAttr ( Style Str ( Style -- Style ) -- Style ) ;`
-
-Nests styles under an attribute presence selector (`&[<attr>]`, e.g. `"disabled" [ ... ] S/hasAttr`).
-
-#### `.def attrEq ( Style Str Str ( Style -- Style ) -- Style ) ;`
-
-Nests styles under an attribute value selector (`&[<attr>="<val>"]`, e.g. `"data-state" "open" [ ... ] S/attrEq`).
-
-#### `.def media ( Style Str ( Style -- Style ) -- Style ) ;`
-
-Wraps styles in `@media <query>` (e.g. `"(max-width: 720px)" [ ... ] S/media`).
-
-#### `.def container ( Style Str ( Style -- Style ) -- Style ) ;`
-
-Wraps styles in `@container <query>` (e.g. `"(min-width: 400px)" [ ... ] S/container`).
-
-#### `.def supports ( Style Str ( Style -- Style ) -- Style ) ;`
-
-Wraps styles in `@supports <condition>` (e.g. `"(display: grid)" [ ... ] S/supports`).
+Clears all registered atoms, keyframes, and global rules from the in-memory registry (useful in tests).
 
 ---
 
@@ -1069,8 +1056,8 @@ Wraps styles in `@supports <condition>` (e.g. `"(display: grid)" [ ... ] S/suppo
 Typed CSS custom properties (tokens) for theming and parent-driven styling.
 
 A token pairs a CSS custom property name (`--name`) with a typed fallback (`Color`, `Length`,
-or `Num`). Define tokens once in your theme, override them in any parent `Class`, `hover`, or
-`media` block, and read them inside child styles with full compile-time type safety.
+or `Num`). Define tokens once in your theme, override them inside any parent `Style`, `hover`,
+or `media` block, and read them inside child styles with full compile-time type safety.
 
 ### Examples
 
@@ -1083,7 +1070,7 @@ or `Num`). Define tokens once in your theme, override them in any parent `Class`
 .val hintAlpha ( S/NumToken ) "hint-alpha" 0.6 S/numToken ;
 
 ' 2. Override tokens on a parent (including inside :hover or @media)
-.val cardClass ( S/Class )
+.val cardStyle ( S/Style )
   [ cardPad 1.25 S/rem S/setLength
     [ cardInk "#7a4b1e" S/hex S/setColor
       hintAlpha 1 S/setNum
@@ -1092,16 +1079,13 @@ or `Num`). Define tokens once in your theme, override them in any parent `Class`
 ;
 
 ' 3. Read tokens in any descendant
-.val captionClass ( S/Class )
+.val captionStyle ( S/Style )
   [ cardInk S/readColor S/color
     cardPad S/readLength S/paddingTop
     hintAlpha S/opacityVar
   ] S/css
 ;
 ```
-
-Low-level untyped helpers (`customProp`, `colorVar`, `lengthVar`) are also provided for
-interoperating with externally defined CSS custom properties.
 
 ### Types
 
@@ -1143,31 +1127,31 @@ Reads a `LengthToken` as a `Length` (`var(--name, fallback)`).
 
 Reads a `NumToken` as a CSS `var(--name, fallback)` string.
 
-#### `.def opacityVar ( Style NumToken -- Style ) ;`
+#### `.def opacityVar ( Decl NumToken -- Decl ) ;`
 
 Sets `opacity` from a `NumToken` (`opacity: var(--name, fallback)`).
 
-#### `.def setColor ( Style ColorToken Color -- Style ) ;`
+#### `.def setColor ( Decl ColorToken Color -- Decl ) ;`
 
 Emits a `Color` into a `ColorToken` (`--name: color`).
 
-#### `.def setLength ( Style LengthToken Length -- Style ) ;`
+#### `.def setLength ( Decl LengthToken Length -- Decl ) ;`
 
 Emits a `Length` into a `LengthToken` (`--name: length`).
 
-#### `.def setNum ( Style NumToken Num -- Style ) ;`
+#### `.def setNum ( Decl NumToken Num -- Decl ) ;`
 
 Emits a `Num` into a `NumToken` (`--name: num`).
 
-#### `.def customProp ( Style Str Str -- Style ) ;`
+#### `.def customProp ( Decl Str Str -- Decl ) ;`
 
 Emits a raw CSS custom property (`--name: value`, prepending `--` if absent).
 
-#### `.def colorCustomProp ( Style Str Color -- Style ) ;`
+#### `.def colorCustomProp ( Decl Str Color -- Decl ) ;`
 
 Emits a `Color` custom property (`--name: color`).
 
-#### `.def lengthCustomProp ( Style Str Length -- Style ) ;`
+#### `.def lengthCustomProp ( Decl Str Length -- Decl ) ;`
 
 Emits a `Length` custom property (`--name: length`).
 
@@ -1185,15 +1169,15 @@ References an external `Length` custom property (`var(--name)`).
 
 Font, text alignment, decoration, wrapping, and truncation combinators.
 
-Every word in this module is a pure `( Style ... -- Style )` transformer re-exported from
-`@plylang/css`.
+Every word in this module is a pure `( Decl ... -- Decl )` transformer re-exported from
+`@plylang/css`. Shorthands like `fontInherit` and `textDecoration` expand to longhand properties
+so atomic `Style` composition via `concat` / `S/merge` overrides predictably.
 
 ### Examples
 
 ```ply
 .use "@plylang/css" .S ;
 
-' Display heading
 .val headingStyle ( S/Style )
   [ 1.75 S/rem S/fontSize
     600 S/fontWeight
@@ -1201,143 +1185,137 @@ Every word in this module is a pure `( Style ... -- Style )` transformer re-expo
     -0.02 S/em S/letterSpacing
     S/fontAntialiased
     "balance" S/textWrap
-  ] S/style
+  ] S/css
 ;
 
-' Editorial link with custom underline offset
-.val linkClass ( S/Class )
+.val linkStyle ( S/Style )
   [ S/underline S/textDecoration
     0.18 S/em S/textUnderlineOffset
     1 S/px S/textDecorationThickness
     [ S/decorationNone S/textDecoration ] S/hover
   ] S/css
 ;
-
-' Numeric counter with aligned digits and ellipsis truncation
-.val counterClass ( S/Class )
-  [ S/tabularNums S/textRight S/truncate ] S/css
-;
 ```
 
 ### Words
 
-#### `.def fontInherit ( Style -- Style ) ;`
+#### `.def fontInherit ( Decl -- Decl ) ;`
 
-Sets `font: inherit` (handy for `<button>` and `<input>` elements).
+Inherits `font-family`, `font-size`, `font-weight`, `font-style`, and `line-height` as atomic longhands so later overrides (e.g. `fontSize`) always win cleanly.
 
-#### `.def fontFamily ( Style Str -- Style ) ;`
+#### `.def fontFamily ( Decl Str -- Decl ) ;`
 
 Sets `font-family`.
 
-#### `.def fontSize ( Style Length -- Style ) ;`
+#### `.def fontSize ( Decl Length -- Decl ) ;`
 
 Sets `font-size`.
 
-#### `.def fontWeight ( Style Num -- Style ) ;`
+#### `.def fontWeight ( Decl Num -- Decl ) ;`
 
 Sets numeric `font-weight` (e.g. `400`, `600`, `700`).
 
-#### `.def italic ( Style -- Style ) ;`
+#### `.def italic ( Decl -- Decl ) ;`
 
 Sets `font-style: italic`.
 
-#### `.def fontNormal ( Style -- Style ) ;`
+#### `.def fontNormal ( Decl -- Decl ) ;`
 
 Sets `font-style: normal`.
 
-#### `.def fontAntialiased ( Style -- Style ) ;`
+#### `.def fontAntialiased ( Decl -- Decl ) ;`
 
 Enables crisp font smoothing (`-webkit-font-smoothing: antialiased` and `-moz-osx-font-smoothing: grayscale`).
 
-#### `.def letterSpacing ( Style Length -- Style ) ;`
+#### `.def letterSpacing ( Decl Length -- Decl ) ;`
 
 Sets `letter-spacing`.
 
-#### `.def lineHeight ( Style Num -- Style ) ;`
+#### `.def lineHeight ( Decl Num -- Decl ) ;`
 
 Sets unitless `line-height` multiplier (e.g. `1.5 S/lineHeight`).
 
-#### `.def lineHeightLength ( Style Length -- Style ) ;`
+#### `.def lineHeightLength ( Decl Length -- Decl ) ;`
 
 Sets `line-height` with an explicit `Length` unit (e.g. `24 S/px S/lineHeightLength`).
 
-#### `.def textDecoration ( Style Decoration -- Style ) ;`
+#### `.def textDecoration ( Decl Decoration -- Decl ) ;`
 
-Sets `text-decoration` using a typed `Decoration` keyword.
+Sets `text-decoration-line` using a typed `Decoration` keyword (longhand so `textDecorationColor` and `textDecorationThickness` never conflict).
 
-#### `.def textDecorationColor ( Style Color -- Style ) ;`
+#### `.def textDecorationColor ( Decl Color -- Decl ) ;`
 
 Sets `text-decoration-color`.
 
-#### `.def textDecorationThickness ( Style Length -- Style ) ;`
+#### `.def textDecorationThickness ( Decl Length -- Decl ) ;`
 
 Sets `text-decoration-thickness`.
 
-#### `.def textUnderlineOffset ( Style Length -- Style ) ;`
+#### `.def textUnderlineOffset ( Decl Length -- Decl ) ;`
 
 Sets `text-underline-offset`.
 
-#### `.def textLeft ( Style -- Style ) ;`
+#### `.def textLeft ( Decl -- Decl ) ;`
 
 Sets `text-align: left`.
 
-#### `.def textCenter ( Style -- Style ) ;`
+#### `.def textCenter ( Decl -- Decl ) ;`
 
 Sets `text-align: center`.
 
-#### `.def textRight ( Style -- Style ) ;`
+#### `.def textRight ( Decl -- Decl ) ;`
 
 Sets `text-align: right`.
 
-#### `.def textTransform ( Style TextTransform -- Style ) ;`
+#### `.def textTransform ( Decl TextTransform -- Decl ) ;`
 
 Sets `text-transform` using a typed `TextTransform` keyword.
 
-#### `.def uppercase ( Style -- Style ) ;`
+#### `.def uppercase ( Decl -- Decl ) ;`
 
 Shorthand for `text-transform: uppercase`.
 
-#### `.def lowercase ( Style -- Style ) ;`
+#### `.def lowercase ( Decl -- Decl ) ;`
 
 Shorthand for `text-transform: lowercase`.
 
-#### `.def capitalize ( Style -- Style ) ;`
+#### `.def capitalize ( Decl -- Decl ) ;`
 
 Shorthand for `text-transform: capitalize`.
 
-#### `.def textTransformNone ( Style -- Style ) ;`
+#### `.def textTransformNone ( Decl -- Decl ) ;`
 
 Shorthand for `text-transform: none`.
 
-#### `.def tabularNums ( Style -- Style ) ;`
+#### `.def tabularNums ( Decl -- Decl ) ;`
 
 Sets `font-variant-numeric: tabular-nums` so digits align vertically in tables and counters.
 
-#### `.def verticalAlign ( Style VerticalAlign -- Style ) ;`
+#### `.def verticalAlign ( Decl VerticalAlign -- Decl ) ;`
 
 Sets `vertical-align` using a typed `VerticalAlign` keyword.
 
-#### `.def textOverflowEllipsis ( Style -- Style ) ;`
+#### `.def textOverflowEllipsis ( Decl -- Decl ) ;`
 
 Sets `text-overflow: ellipsis`.
 
-#### `.def truncate ( Style -- Style ) ;`
+#### `.def truncate ( Decl -- Decl ) ;`
 
-Single-line ellipsis truncation (`overflow: hidden; text-overflow: ellipsis; white-space: nowrap`).
+Single-line ellipsis truncation (`overflow-x/y: hidden; text-overflow: ellipsis; white-space: nowrap`).
 
-#### `.def wordBreak ( Style Str -- Style ) ;`
+#### `.def wordBreak ( Decl Str -- Decl ) ;`
 
 Sets `word-break` (e.g. `"break-word"`, `"keep-all"`).
 
-#### `.def overflowWrap ( Style Str -- Style ) ;`
+#### `.def overflowWrap ( Decl Str -- Decl ) ;`
 
 Sets `overflow-wrap` (e.g. `"anywhere"`, `"break-word"`).
 
-#### `.def whiteSpace ( Style Str -- Style ) ;`
+#### `.def whiteSpace ( Decl Str -- Decl ) ;`
 
 Sets `white-space` (e.g. `"nowrap"`, `"pre-wrap"`).
 
-#### `.def textWrap ( Style Str -- Style ) ;`
+#### `.def textWrap ( Decl Str -- Decl ) ;`
 
 Sets `text-wrap` (e.g. `"balance"`, `"pretty"`).
 
@@ -1360,7 +1338,7 @@ or a `Length` to `S/rotate`. All types and constructors are re-exported from `@p
   [ 100 S/pct 68 S/rem S/minLen S/maxWidth
     1 S/rem 2 S/vw 2.5 S/rem S/clamp S/paddingX
     100 S/dvh S/minHeight
-  ] S/style
+  ] S/css
 ;
 
 ' Colors (hex, rgba, oklch, colorMix) and transforms
@@ -1369,7 +1347,7 @@ or a `Length` to `S/rotate`. All types and constructors are re-exported from `@p
     "srgb" "#7a4b1e" S/hex 15 "#fffdf8" S/hex S/colorMix S/background
     1 S/px S/solid "#e6e0d4" S/hex S/border
     < 4 S/px S/tTranslateX 1.02 S/tScale > S/transforms
-  ] S/style
+  ] S/css
 ;
 ```
 
@@ -1823,16 +1801,17 @@ Non-uniform `scale(x, y)` transform operation.
 
 Color, surfaces, borders, shadows, transforms, transitions, and interaction combinators.
 
-Every word in this module is a pure `( Style ... -- Style )` transformer re-exported from
-`@plylang/css`.
+Every word in this module is a pure `( Decl ... -- Decl )` transformer re-exported from
+`@plylang/css`. Multi-side and multi-property shorthands (`border`, `borderRadius`, `borderColor`,
+`outline`, `background`) expand to longhand atoms so merging two `Style` values via `concat` /
+`S/merge` always overrides predictably without specificity conflicts.
 
 ### Examples
 
 ```ply
 .use "@plylang/css" .S ;
 
-' Interactive card surface with hover elevation and focus ring
-.val cardClass ( S/Class )
+.val cardStyle ( S/Style )
   [ "#fffdf8" S/hex S/background
     1 S/px S/solid "#e6e0d4" S/hex S/border
     0.5 S/rem S/borderRadius
@@ -1841,303 +1820,297 @@ Every word in this module is a pure `( Style ... -- Style )` transformer re-expo
     [ < -2 S/px S/tTranslateY 1.01 S/tScale > S/transforms
       "0 6px 18px rgba(0,0,0,0.08)" S/boxShadow
     ] S/hover
-    [ S/outlineNone 2 S/px S/solid "#7a4b1e" S/hex S/outline 2 S/px S/outlineOffset ] S/focusVisible
   ] S/css
-;
-
-' SVG icon inheriting text color
-.val iconClass ( S/Class )
-  [ S/currentColor S/stroke 1.5 S/px S/strokeWidth S/transparent S/fill S/pointerEventsNone ] S/css
 ;
 ```
 
 ### Words
 
-#### `.def color ( Style Color -- Style ) ;`
+#### `.def color ( Decl Color -- Decl ) ;`
 
 Sets foreground text `color`.
 
-#### `.def background ( Style Color -- Style ) ;`
+#### `.def background ( Decl Color -- Decl ) ;`
 
-Sets `background` to a solid `Color`.
+Sets `background-color` (longhand so `backgroundImage` is never clobbered during atomic merges).
 
-#### `.def backgroundNone ( Style -- Style ) ;`
+#### `.def backgroundNone ( Decl -- Decl ) ;`
 
-Sets `background: none`.
+Clears background (`background-color: transparent; background-image: none`).
 
-#### `.def backgroundImage ( Style Str -- Style ) ;`
+#### `.def backgroundImage ( Decl Str -- Decl ) ;`
 
 Sets `background-image` (e.g. a CSS gradient or `url(...)`).
 
-#### `.def backgroundSize ( Style Str -- Style ) ;`
+#### `.def backgroundSize ( Decl Str -- Decl ) ;`
 
 Sets `background-size` (e.g. `"cover"`, `"contain"`).
 
-#### `.def backgroundPosition ( Style Str -- Style ) ;`
+#### `.def backgroundPosition ( Decl Str -- Decl ) ;`
 
 Sets `background-position` (e.g. `"center"`).
 
-#### `.def backgroundRepeat ( Style Str -- Style ) ;`
+#### `.def backgroundRepeat ( Decl Str -- Decl ) ;`
 
 Sets `background-repeat` (e.g. `"no-repeat"`).
 
-#### `.def accentColor ( Style Color -- Style ) ;`
+#### `.def accentColor ( Decl Color -- Decl ) ;`
 
 Sets `accent-color` for native form controls (checkboxes, radios, range sliders).
 
-#### `.def caretColor ( Style Color -- Style ) ;`
+#### `.def caretColor ( Decl Color -- Decl ) ;`
 
 Sets `caret-color` for text inputs.
 
-#### `.def fill ( Style Color -- Style ) ;`
+#### `.def fill ( Decl Color -- Decl ) ;`
 
 Sets SVG `fill` color.
 
-#### `.def stroke ( Style Color -- Style ) ;`
+#### `.def stroke ( Decl Color -- Decl ) ;`
 
 Sets SVG `stroke` color.
 
-#### `.def strokeWidth ( Style Length -- Style ) ;`
+#### `.def strokeWidth ( Decl Length -- Decl ) ;`
 
 Sets SVG `stroke-width`.
 
-#### `.def borderRadius ( Style Length -- Style ) ;`
+#### `.def borderRadius ( Decl Length -- Decl ) ;`
 
-Sets `border-radius` on all four corners.
+Sets `border-radius` on all four corners (1 compact atom; overridden by per-corner radii).
 
-#### `.def borderTopLeftRadius ( Style Length -- Style ) ;`
+#### `.def borderTopLeftRadius ( Decl Length -- Decl ) ;`
 
 Sets `border-top-left-radius`.
 
-#### `.def borderTopRightRadius ( Style Length -- Style ) ;`
+#### `.def borderTopRightRadius ( Decl Length -- Decl ) ;`
 
 Sets `border-top-right-radius`.
 
-#### `.def borderBottomRightRadius ( Style Length -- Style ) ;`
+#### `.def borderBottomRightRadius ( Decl Length -- Decl ) ;`
 
 Sets `border-bottom-right-radius`.
 
-#### `.def borderBottomLeftRadius ( Style Length -- Style ) ;`
+#### `.def borderBottomLeftRadius ( Decl Length -- Decl ) ;`
 
 Sets `border-bottom-left-radius`.
 
-#### `.def border ( Style Length BorderStyle Color -- Style ) ;`
+#### `.def border ( Decl Length BorderStyle Color -- Decl ) ;`
 
-Sets `border: <width> <style> <color>` on all four sides.
+Sets `border: <width> <style> <color>` (1 compact atom; overridden by side borders and border colors).
 
-#### `.def borderTop ( Style Length BorderStyle Color -- Style ) ;`
+#### `.def borderTop ( Decl Length BorderStyle Color -- Decl ) ;`
 
 Sets `border-top: <width> <style> <color>`.
 
-#### `.def borderRight ( Style Length BorderStyle Color -- Style ) ;`
+#### `.def borderRight ( Decl Length BorderStyle Color -- Decl ) ;`
 
 Sets `border-right: <width> <style> <color>`.
 
-#### `.def borderBottom ( Style Length BorderStyle Color -- Style ) ;`
+#### `.def borderBottom ( Decl Length BorderStyle Color -- Decl ) ;`
 
 Sets `border-bottom: <width> <style> <color>`.
 
-#### `.def borderLeft ( Style Length BorderStyle Color -- Style ) ;`
+#### `.def borderLeft ( Decl Length BorderStyle Color -- Decl ) ;`
 
 Sets `border-left: <width> <style> <color>`.
 
-#### `.def borderNone ( Style -- Style ) ;`
+#### `.def borderNone ( Decl -- Decl ) ;`
 
-Sets `border: 0`.
+Sets `border: 0` (1 compact atom).
 
-#### `.def borderTopNone ( Style -- Style ) ;`
+#### `.def borderTopNone ( Decl -- Decl ) ;`
 
 Sets `border-top: none`.
 
-#### `.def borderRightNone ( Style -- Style ) ;`
+#### `.def borderRightNone ( Decl -- Decl ) ;`
 
 Sets `border-right: none`.
 
-#### `.def borderBottomNone ( Style -- Style ) ;`
+#### `.def borderBottomNone ( Decl -- Decl ) ;`
 
 Sets `border-bottom: none`.
 
-#### `.def borderLeftNone ( Style -- Style ) ;`
+#### `.def borderLeftNone ( Decl -- Decl ) ;`
 
 Sets `border-left: none`.
 
-#### `.def borderColor ( Style Color -- Style ) ;`
+#### `.def borderColor ( Decl Color -- Decl ) ;`
 
-Sets `border-color` on all four sides.
+Sets `border-color` on all four sides (1 compact atom; overridden by per-side border colors).
 
-#### `.def borderTopColor ( Style Color -- Style ) ;`
+#### `.def borderTopColor ( Decl Color -- Decl ) ;`
 
 Sets `border-top-color`.
 
-#### `.def borderRightColor ( Style Color -- Style ) ;`
+#### `.def borderRightColor ( Decl Color -- Decl ) ;`
 
 Sets `border-right-color`.
 
-#### `.def borderBottomColor ( Style Color -- Style ) ;`
+#### `.def borderBottomColor ( Decl Color -- Decl ) ;`
 
 Sets `border-bottom-color`.
 
-#### `.def borderLeftColor ( Style Color -- Style ) ;`
+#### `.def borderLeftColor ( Decl Color -- Decl ) ;`
 
 Sets `border-left-color`.
 
-#### `.def borderCollapse ( Style BorderCollapse -- Style ) ;`
+#### `.def borderCollapse ( Decl BorderCollapse -- Decl ) ;`
 
 Sets `border-collapse` (`S/collapse` or `S/separate`) for tables.
 
-#### `.def borderSpacing ( Style Length -- Style ) ;`
+#### `.def borderSpacing ( Decl Length -- Decl ) ;`
 
 Sets `border-spacing` for tables with `border-collapse: separate`.
 
-#### `.def outline ( Style Length BorderStyle Color -- Style ) ;`
+#### `.def outline ( Decl Length BorderStyle Color -- Decl ) ;`
 
-Sets `outline: <width> <style> <color>`.
+Sets `outline: <width> <style> <color>` (1 compact atom).
 
-#### `.def outlineOffset ( Style Length -- Style ) ;`
+#### `.def outlineOffset ( Decl Length -- Decl ) ;`
 
 Sets `outline-offset`.
 
-#### `.def outlineNone ( Style -- Style ) ;`
+#### `.def outlineNone ( Decl -- Decl ) ;`
 
 Sets `outline: none`.
 
-#### `.def listNone ( Style -- Style ) ;`
+#### `.def listNone ( Decl -- Decl ) ;`
 
 Sets `list-style: none`.
 
-#### `.def boxShadow ( Style Str -- Style ) ;`
+#### `.def boxShadow ( Decl Str -- Decl ) ;`
 
 Sets `box-shadow`.
 
-#### `.def opacity ( Style Num -- Style ) ;`
+#### `.def opacity ( Decl Num -- Decl ) ;`
 
 Sets `opacity` (`0` to `1`).
 
-#### `.def objectFit ( Style ObjectFit -- Style ) ;`
+#### `.def objectFit ( Decl ObjectFit -- Decl ) ;`
 
 Sets `object-fit` for replaced media (`<img>`, `<video>`).
 
-#### `.def objectPosition ( Style Str -- Style ) ;`
+#### `.def objectPosition ( Decl Str -- Decl ) ;`
 
 Sets `object-position` (e.g. `"center top"`).
 
-#### `.def isolationIsolate ( Style -- Style ) ;`
+#### `.def isolationIsolate ( Decl -- Decl ) ;`
 
 Sets `isolation: isolate` to create a new stacking context.
 
-#### `.def visibilityHidden ( Style -- Style ) ;`
+#### `.def visibilityHidden ( Decl -- Decl ) ;`
 
 Sets `visibility: hidden`.
 
-#### `.def visibilityVisible ( Style -- Style ) ;`
+#### `.def visibilityVisible ( Decl -- Decl ) ;`
 
 Sets `visibility: visible`.
 
-#### `.def transition ( Style Str -- Style ) ;`
+#### `.def transition ( Decl Str -- Decl ) ;`
 
 Sets `transition` shorthand (e.g. `"opacity 150ms ease"`).
 
-#### `.def transitionDuration ( Style Time -- Style ) ;`
+#### `.def transitionDuration ( Decl Time -- Decl ) ;`
 
 Sets `transition-duration` using a typed `Time` (`ms` or `sec`).
 
-#### `.def animation ( Style Str -- Style ) ;`
+#### `.def animation ( Decl Str -- Decl ) ;`
 
 Sets `animation` shorthand (pair with `S/keyframes`).
 
-#### `.def transform ( Style Transform -- Style ) ;`
+#### `.def transform ( Decl Transform -- Decl ) ;`
 
 Sets `transform` to a single typed `Transform` operation.
 
-#### `.def transforms ( Style ( Array Transform ) -- Style ) ;`
+#### `.def transforms ( Decl ( Array Transform ) -- Decl ) ;`
 
 Sets `transform` to multiple typed `Transform` operations in order (e.g. `< 4 S/px S/tTranslateX 1.1 S/tScale > S/transforms`).
 
-#### `.def translate ( Style Length Length -- Style ) ;`
+#### `.def translate ( Decl Length Length -- Decl ) ;`
 
 Shorthand for `transform: translate(x, y)`.
 
-#### `.def translateX ( Style Length -- Style ) ;`
+#### `.def translateX ( Decl Length -- Decl ) ;`
 
 Shorthand for `transform: translateX(x)`.
 
-#### `.def translateY ( Style Length -- Style ) ;`
+#### `.def translateY ( Decl Length -- Decl ) ;`
 
 Shorthand for `transform: translateY(y)`.
 
-#### `.def scale ( Style Num -- Style ) ;`
+#### `.def scale ( Decl Num -- Decl ) ;`
 
 Shorthand for `transform: scale(n)`.
 
-#### `.def rotate ( Style Angle -- Style ) ;`
+#### `.def rotate ( Decl Angle -- Decl ) ;`
 
 Shorthand for `transform: rotate(angle)`.
 
-#### `.def transformOrigin ( Style Str -- Style ) ;`
+#### `.def transformOrigin ( Decl Str -- Decl ) ;`
 
 Sets `transform-origin` (e.g. `"center"`, `"top left"`).
 
-#### `.def filterCss ( Style Str -- Style ) ;`
+#### `.def filterCss ( Decl Str -- Decl ) ;`
 
 Sets `filter` (e.g. `"blur(4px)"`).
 
-#### `.def backdropFilter ( Style Str -- Style ) ;`
+#### `.def backdropFilter ( Decl Str -- Decl ) ;`
 
 Sets `backdrop-filter` (e.g. `"blur(8px)"`).
 
-#### `.def mixBlendMode ( Style Str -- Style ) ;`
+#### `.def mixBlendMode ( Decl Str -- Decl ) ;`
 
 Sets `mix-blend-mode` (e.g. `"multiply"`).
 
-#### `.def willChange ( Style Str -- Style ) ;`
+#### `.def willChange ( Decl Str -- Decl ) ;`
 
 Sets `will-change` hint (e.g. `"transform"`).
 
-#### `.def cursor ( Style Cursor -- Style ) ;`
+#### `.def cursor ( Decl Cursor -- Decl ) ;`
 
 Sets `cursor` using a typed `Cursor` keyword.
 
-#### `.def pointerEventsNone ( Style -- Style ) ;`
+#### `.def pointerEventsNone ( Decl -- Decl ) ;`
 
 Sets `pointer-events: none`.
 
-#### `.def pointerEventsAuto ( Style -- Style ) ;`
+#### `.def pointerEventsAuto ( Decl -- Decl ) ;`
 
 Sets `pointer-events: auto`.
 
-#### `.def userSelectNone ( Style -- Style ) ;`
+#### `.def userSelectNone ( Decl -- Decl ) ;`
 
 Sets `user-select: none`.
 
-#### `.def userSelectAuto ( Style -- Style ) ;`
+#### `.def userSelectAuto ( Decl -- Decl ) ;`
 
 Sets `user-select: auto`.
 
-#### `.def userSelectAll ( Style -- Style ) ;`
+#### `.def userSelectAll ( Decl -- Decl ) ;`
 
 Sets `user-select: all`.
 
-#### `.def appearanceNone ( Style -- Style ) ;`
+#### `.def appearanceNone ( Decl -- Decl ) ;`
 
 Sets `appearance: none` (strips native browser chrome on form controls).
 
-#### `.def resizeNone ( Style -- Style ) ;`
+#### `.def resizeNone ( Decl -- Decl ) ;`
 
 Sets `resize: none`.
 
-#### `.def resizeVertical ( Style -- Style ) ;`
+#### `.def resizeVertical ( Decl -- Decl ) ;`
 
 Sets `resize: vertical`.
 
-#### `.def resizeBoth ( Style -- Style ) ;`
+#### `.def resizeBoth ( Decl -- Decl ) ;`
 
 Sets `resize: both`.
 
-#### `.def touchAction ( Style Str -- Style ) ;`
+#### `.def touchAction ( Decl Str -- Decl ) ;`
 
 Sets `touch-action` (e.g. `"manipulation"`, `"pan-x"`).
 
-#### `.def content ( Style Str -- Style ) ;`
+#### `.def content ( Decl Str -- Decl ) ;`
 
 Sets `content` for `::before` / `::after` pseudo-elements (include CSS quotes, e.g. `"\"\"" S/content`).
 

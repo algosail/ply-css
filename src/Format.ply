@@ -1,7 +1,7 @@
 '' Internal CSS serialization helpers for typed values. Not part of the public API.
 
 .use "@plylang/prelude" show concat equal map intercalate ;
-.use "@plylang/strings" take ;
+.use "@plylang/strings" take trim toLower ;
 .use "Value"
   Length Px Rem Em Ch Pct Vh Vw Dvh Svh Lvh Vmin Vmax Fr Auto Zero FitContent MinContent MaxContent
   Calc Clamp MinLen MaxLen LengthVar LengthVarDefault
@@ -118,7 +118,7 @@
 ;
 
 ..def colorText ( Color -- Str )
-  Hex -> Hex>>,
+  Hex -> Hex>> trim toLower,
   Transparent -> drop "transparent",
   CurrentColor -> drop "currentColor",
   Rgb -> Rgb>> rgbText,

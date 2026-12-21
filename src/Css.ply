@@ -1,21 +1,18 @@
-'' Typed, scoped CSS-in-Ply built around three concepts: `Style`, `Selector`, and `Class`.
+'' Typed, atomic CSS-in-Ply built around a single composable `Style` Monoid.
 ''
 '' ### Mental model
 ''
-'' 1. **`Style`** (`@plylang/css/Style`) — a **pure, composable recipe** (`Array StyleItem`, Monoid).
-''    Build reusable recipes with `[ ... ] S/style`, compose them with standard `concat`
-''    (`@plylang/prelude`), and emit **no CSS** until finalized.
-'' 2. **`Selector`** (`@plylang/css/Sel`) — a **composable selector + `@`-rule context** for
-''    parent/sibling reactions (`group` / `peer`), `:has`, `:not`, and `@media` pipelines,
-''    applied with `S/when` or `S/whenStyle`.
-'' 3. **`Class`** (`@plylang/css/Sheet`) — a **registered CSS class** (`.c<hash>`) attached to HTML.
-''    Create one with `[ ... ] S/css` (shorthand for `S/style S/toClass`) or `S/toClass` (from a
-''    composed `Style`).
-''
-'' > **Build rule (`kit build`):** always register `Class` values in top-level `.val` bindings.
-'' > `kit build` extracts static `.css` chunks by importing modules at build time, so dynamic
-'' > state switching should pick between pre-registered `.val` classes (or toggle `data-*`
-'' > attributes styled via `S/attrEq`).
+'' 1. **`[ ... ] S/css`** (`@plylang/css/Sheet`) — compiles a `Decl` quotation into **atomic CSS rules**
+''    (one hashed class `.x<hash>` per CSS property per selector/`@`-rule context) and returns a `Style`
+''    (`Map SlotKey AtomClass`). Always call `S/css` in top-level `.val` bindings so `kit build`
+''    extracts every atom into a single deduplicated, priority-sorted `app.<hash>.css` file.
+'' 2. **`Style` is a right-biased `Monoid`** — combine any number of `.val` styles freely at render time
+''    (in both SSR `Html` and reactive `View` islands) using `concat` or `< s1 s2 s3 > S/merge` (with
+''    `S/none` as identity). Later atoms physically evict conflicting earlier ones before `class="..."`
+''    is emitted — zero specificity wars and zero new CSS rules at runtime.
+'' 3. **`Selector` & `Marker`** (`@plylang/css/Sel`) — for `group` / `peer` / `:has` / `:not` /
+''    combined `@media` rules, attach a `Marker` (`"card" S/marker`) to an ancestor or sibling via
+''    `S/mark` and target it from children with `Sel/of`.
 ''
 '' ### Quick start
 ''
@@ -24,26 +21,34 @@
 '' .use "@plylang/css" .S ;
 '' .use "@plylang/css/Sel" .Sel ;
 ''
-'' ' 1. Pure reusable Style recipe (no CSS emitted)
-'' .val baseBtn ( S/Style )
+'' ' 1. Base atomic Style + small delta override (each in .val for kit build)
+'' .val btnBase ( S/Style )
 ''   [ S/inlineFlex S/alignCenter S/alignItems
 ''     0.5 S/rem 1 S/rem S/paddingYX
 ''     0.25 S/rem S/borderRadius
+''     "#f0f2f4" S/hex S/background
+''     "#020a0e" S/hex S/color
 ''     S/cursorPointer S/cursor
-''   ] S/style
+''   ] S/css
 '' ;
 ''
-'' ' 2. Registered top-level Classes (extracted by kit build)
-'' .val cardClass ( S/Class )
-''   [ 1 S/rem S/padding 1 S/px S/solid "#e6e0d4" S/hex S/border ] S/css
+'' .val btnActive ( S/Style )
+''   [ "#020a0e" S/hex S/background
+''     "#f0f2f4" S/hex S/color
+''   ] S/css
 '' ;
 ''
-'' .val primaryBtnClass ( S/Class )
-''   [ baseBtn concat
-''     "#1c1917" S/hex S/background
-''     "#fffdf8" S/hex S/color
-''     ' React when hovering an ancestor cardClass (no marker needed!)
-''     cardClass Sel/of Sel/hover Sel/in [ 0.9 S/opacity ] S/when
+'' ' 2. Merge freely at render time — btnActive evicts btnBase background & color cleanly
+'' .def pickBtn ( Bool -- S/Style )
+''   [ < btnBase btnActive > S/merge ] [ btnBase ] if
+'' ;
+''
+'' ' 3. Parent/child interaction via Marker + Sel
+'' .val cardGroup ( S/Marker ) "card" S/marker ;
+'' .val cardStyle ( S/Style ) < cardGroup S/mark [ 1 S/rem S/padding ] S/css > S/merge ;
+'' .val arrowStyle ( S/Style )
+''   [ 0 S/opacity
+''     cardGroup Sel/of Sel/hover Sel/in [ 1 S/opacity 4 S/px S/translateX ] S/when
 ''   ] S/css
 '' ;
 '' ```
@@ -51,8 +56,8 @@
 '' ### Module guide
 ''
 '' Everything except `@plylang/css/Sel` is re-exported from `@plylang/css` (import as `.S`):
-'' - `@plylang/css/Style` — `Style`, `StyleItem`, `Selector`, Monoid composition (`concat`), nesting, `when` / `whenStyle`
-'' - `@plylang/css/Sheet` — `Class`, `css`, `toClass`, `styleOf`, `marker`, `keyframes`, `global`, SSR tags
+'' - `@plylang/css/Sheet` — `Style`, `StyleLike`, `Marker`, `css`, `none`, `merge`, `styleClass`, `marker`, `mark`, `keyframes`, `global`, sorted CSS output
+'' - `@plylang/css/Decl` — `Decl`, `DeclItem`, `Selector`, `declare`, `nest`, `atRule`, `when`, local pseudo/`@`-rule shorthands
 '' - `@plylang/css/Sel` — concatenative `Selector` combinators (`of`, `in`, `direct`, `peer`, `to`, `has`, `not`, `media`)
 '' - `@plylang/css/Token` — typed CSS custom properties (`ColorToken`, `LengthToken`, `NumToken`)
 '' - `@plylang/css/Value` — typed CSS values (`Length`, `Color`, `Angle`, `Time`, `Align`, `Justify`, `Transform`, ...)
@@ -62,26 +67,22 @@
 
 ..use "Value" * ;
 ..use "Token" * ;
-..use "Style" * ;
+..use "Decl" * ;
 ..use "Layout" * ;
 ..use "Typography" * ;
 ..use "Visual" * ;
-..use "Sheet"
-  Class Keyframe css toClass styleOf marker className frame keyframes global
-  usedStyleTags moduleStyleTags globalStyleTags resetStyles
-;
+..use "Sheet" * ;
 
 .use "Sel" .Sel ;
-.use "@plylang/prelude" fold and not equal concat ;
-.use "@plylang/strings" contains ;
+.use "@plylang/prelude" fold and not equal concat lt size ;
+.use "@plylang/maybe" Maybe Just Nothing ;
+.use "@plylang/strings" contains indexOf split startsWith length ;
 
 .def hairline ( -- Color ) "#e6e0d4" hex ;
-
 .def linkInk ( -- Color ) "#7a4b1e" hex ;
-
 .def paper ( -- Color ) "#fffdf8" hex ;
 
-.def control ( Style -- Style )
+.def control ( Decl -- Decl )
   fontInherit
   0.5 rem paddingX
   0.15 rem paddingY
@@ -90,13 +91,23 @@
   paper background
 ;
 
-.def wide ( Style ( Style -- Style ) -- Style ) "(min-width: 40rem)" swap media ;
+.def wide ( Decl ( Decl -- Decl ) -- Decl ) "(min-width: 40rem)" swap media ;
 
-.def sheetOf ( Class -- Str ) className " " swap concat " " concat usedStyleTags ;
+.def sheetOf ( Style -- Str ) styleClass usedStyleTags ;
 
 .def pieces ( Str ( Array Str ) -- Bool ) swap true swap [ swap contains and ] cons fold ;
 
-.test "banner" < true >
+.def appearsBefore ( Str Str Str -- Bool )
+  ' text first second -> true if indexOf(first) < indexOf(second)
+  [ over swap indexOf ] dip
+  rot swap indexOf
+  swap
+  [ Just -> Just>>
+    swap [ Just -> Just>> lt, Nothing -> drop2 false ] call,
+    Nothing -> drop2 false ] call
+;
+
+.test "atomicBannerAndNestedHover" < true >
   resetStyles drop
   [
     flexRow flexWrap alignCenter alignItems spaceBetween justifyContent
@@ -106,325 +117,234 @@
   ] css
   sheetOf dup
   <
-    "data-css=\""
-    "display:flex"
-    "flex-direction:row"
-    "flex-wrap:wrap"
-    "align-items:center"
-    "justify-content:space-between"
-    "gap:0.75rem"
-    "padding-bottom:0.75rem"
-    "border-bottom:1px solid #e6e0d4"
-    " a{color:#7a4b1e;text-decoration:none"
-    " a:hover{text-decoration:underline"
+    "data-css=\"app\""
+    "display:flex}"
+    "flex-direction:row}"
+    "flex-wrap:wrap}"
+    "align-items:center}"
+    "justify-content:space-between}"
+    "gap:0.75rem}"
+    "padding-bottom:0.75rem}"
+    "border-bottom:1px solid #e6e0d4}"
+    " a{color:#7a4b1e}"
+    " a{text-decoration-line:none}"
+    " a:hover{text-decoration-line:underline}"
   > pieces
   swap "data-kit" contains not and
 ;
 
-.test "sign" < true >
+.test "atomicMergeShorthandAndLonghandBothDirections" < true >
   resetStyles drop
-  [
-    flexRow 0.35 rem gap alignCenter alignItems
-    "input" [ control ] descendant
-    "button" [ control cursorPointer cursor ] descendant
+  ' 1. Shorthand + longhand: both kept, longhand has higher priority in CSS (after shorthand)
+  [ 1 rem padding
+    1 px solid hairline border
+    hairline color
+    [ hairline color ] hover
   ] css
-  sheetOf
+  [ 2 rem paddingLeft
+    linkInk borderTopColor
+    linkInk color
+    [ linkInk color ] hover
+  ] css
+  concat sheetOf dup
   <
-    "gap:0.35rem"
-    "input{font:inherit;padding-left:0.5rem;padding-right:0.5rem;padding-top:0.15rem;padding-bottom:0.15rem;border:1px solid #e6e0d4;border-radius:0.25rem;background:#fffdf8}"
-    "button{font:inherit;padding-left:0.5rem;padding-right:0.5rem;padding-top:0.15rem;padding-bottom:0.15rem;border:1px solid #e6e0d4;border-radius:0.25rem;background:#fffdf8;cursor:pointer}"
+    "padding:1rem}"
+    "padding-left:2rem}"
+    "border:1px solid #e6e0d4}"
+    "border-top-color:#7a4b1e}"
+    "color:#7a4b1e}"
+    ":hover{color:#7a4b1e}"
+  > pieces
+  over "padding:1rem}" "padding-left:2rem}" appearsBefore and
+  over "border:1px solid #e6e0d4}" "border-top-color:#7a4b1e}" appearsBefore and
+  over "{color:#e6e0d4}" contains not and
+  swap ":hover{color:#e6e0d4}" contains not and
+  ' 2. Reverse: longhand + shorthand evicts earlier longhand from Style map!
+  [ 2 rem paddingLeft linkInk borderTopColor ] css
+  [ 1 rem padding 1 px solid hairline border ] css
+  concat sheetOf dup
+  < "padding:1rem}" "border:1px solid #e6e0d4}" > pieces
+  over "padding-left:2rem" contains not and
+  swap "border-top-color:#7a4b1e" contains not and
+  and
+;
+
+.def noMaybeStyle ( -- ( Maybe Style ) ) Nothing ;
+
+.test "mergeArrayAndStyleLike" < true >
+  resetStyles drop
+  < [ 1 rem paddingTop ] css
+    [ linkInk color ] css
+    noMaybeStyle toStyle
+    [ paper background ] css Just toStyle
+  > merge sheetOf
+  <
+    "padding-top:1rem}"
+    "color:#7a4b1e}"
+    "background-color:#fffdf8}"
   > pieces
 ;
 
-.test "extendClassViaStyleOf" < true >
+.test "sameDeclarationSameAtomName" < true >
   resetStyles drop
-  [ "#ff0000" hex color ] css
-  styleOf [ "#0000ff" hex color 1 rem padding ] style concat toClass
-  sheetOf
-  dup "color:#ff0000;color:#0000ff" contains
-  swap "</style><style" contains not and
-;
-
-.test "sameBody" < true >
-  resetStyles drop
-  [ 1 rem padding ] css className
-  [ 1 rem padding ] css className
+  [ 1 rem paddingTop ] css styleClass
+  [ 1 rem paddingTop ] css styleClass
   equal
 ;
 
-.test "oneTag" < true >
+.test "deduplicatesAcrossStyles" < true >
   resetStyles drop
-  [ 1 rem padding ] css drop
-  [ 1 rem padding ] css sheetOf
-  dup "padding:1rem" contains
-  swap "</style><style" contains not and
+  [ flexRow 1 rem paddingTop ] css drop
+  [ flexRow 2 rem paddingTop ] css drop
+  allStyleText
+  dup "display:flex}" contains
+  over "padding-top:1rem}" contains and
+  swap "padding-top:2rem}" contains and
 ;
 
-.test "skipsSpare" < true >
+.test "priorityOrderGlobalBasePseudoLvhaDescendantMedia" < true >
   resetStyles drop
-  [ 1 rem padding ] css drop
-  [ flexRow ] css sheetOf
-  dup "display:flex" contains
-  swap "padding" contains not and
+  ' Register intentionally in REVERSE order to verify deterministic priority sorting!
+  [ "(max-width: 720px)"  [ 1 rem paddingLeft ] media
+    "(max-width: 1024px)" [ 2 rem paddingLeft ] media
+    "(min-width: 64rem)"  [ 4 rem paddingRight ] media
+    "(min-width: 40rem)"  [ 3 rem paddingRight ] media
+    "a" [ linkInk color ] descendant
+    [ 0.5 opacity ] disabled
+    [ 0.7 opacity ] active
+    [ 0.8 opacity ] focusVisible
+    [ 0.9 opacity ] hover
+    "hidden" [ hidden ] hasAttr
+    [ "\"*\"" content ] before
+    1 rem paddingTop
+  ] css drop
+  "body" [ zero margin ] global drop
+  [ "from" [ 0 opacity ] frame "to" [ 1 opacity ] frame ] keyframes drop
+  allStyleText
+  dup "@keyframes" "body{" appearsBefore
+  over "body{" "padding-top:1rem" appearsBefore and
+  over "padding-top:1rem" "::before{" appearsBefore and
+  over "::before{" "[hidden]{" appearsBefore and
+  over "[hidden]{" ":hover{" appearsBefore and
+  over ":hover{" ":focus-visible{" appearsBefore and
+  over ":focus-visible{" ":active{" appearsBefore and
+  over ":active{" ":disabled{" appearsBefore and
+  over ":disabled{" " a{" appearsBefore and
+  over " a{" "(max-width: 1024px)" appearsBefore and
+  over "(max-width: 1024px)" "(max-width: 720px)" appearsBefore and
+  swap "(min-width: 40rem)" "(min-width: 64rem)" appearsBefore and
 ;
 
-.test "named" < true >
+.test "fontInheritExpandsToLonghandsAndAllowsOverride" < true >
   resetStyles drop
-  [ flexRow ] css dup className swap sheetOf swap "." swap concat contains
+  [ fontInherit ] css
+  [ 0.75 rem fontSize ] css
+  concat sheetOf dup
+  <
+    "font-family:inherit}"
+    "font-weight:inherit}"
+    "font-size:0.75rem}"
+  > pieces
+  swap "font-size:inherit" contains not and
 ;
 
-.test "widened" < true >
-  resetStyles drop
-  [ [ 2 rem padding ] wide ] css sheetOf
-  < "@media (min-width: 40rem)" "padding:2rem" > pieces
-;
-
-.test "faded" < true >
+.test "fadedKeyframesAndGlobalReset" < true >
   resetStyles drop
   [ "from" [ 0 opacity ] frame "to" [ 1 opacity ] frame ] keyframes
   globalStyleTags swap over swap contains
   swap < "@keyframes" "from{opacity:0}" "to{opacity:1}" > pieces and
 ;
 
-.test "bodyRule" < true >
-  resetStyles drop
-  "body" [ 0 px margin "Georgia, serif" fontFamily ] global drop
-  globalStyleTags
-  dup "body{margin:0px;font-family:Georgia, serif}" contains
-  swap "data-css=\"g" contains and
-;
-
-.test "globalSkippedInUsed" < true >
+.test "resetStylesClearsRegistry" < true >
   resetStyles drop
   "body" [ 0 px margin ] global drop
-  " body " usedStyleTags "margin" contains not
+  resetStyles drop allStyleText "" equal
 ;
 
-.test "classNotGlobal" < true >
-  resetStyles drop
-  [ flexRow ] css drop globalStyleTags "" equal
-;
-
-.test "rawProp" < true >
-  resetStyles drop
-  [ "scroll-snap-type" "x mandatory" declare ] css sheetOf
-  "scroll-snap-type:x mandatory" contains
-;
-
-.test "nested" < true >
-  resetStyles drop
-  [ "span" [ 1 opacity ] child [ underline textDecoration ] focus ] css sheetOf
-  < " > span{opacity:1}" ":focus{text-decoration:underline}" > pieces
-;
-
-.test "rest" < true >
-  resetStyles drop
-  [
-    flexColumn 1 rem marginBottom 2 em paddingTop 3 pct paddingLeft
-    0.5 opacity 1.4 lineHeight 2 zIndex
-    alignStart alignItems justifyEnd justifyContent
-    1 px dashed hairline border
-  ] css sheetOf
-  <
-    "display:flex"
-    "flex-direction:column"
-    "margin-bottom:1rem"
-    "padding-top:2em"
-    "padding-left:3%"
-    "opacity:0.5"
-    "line-height:1.4"
-    "z-index:2"
-    "align-items:flex-start"
-    "justify-content:flex-end"
-    "border:1px dashed #e6e0d4"
-  > pieces
-;
-
-.test "cleared" < true >
-  resetStyles drop
-  "body" [ 0 px margin ] global drop
-  resetStyles drop globalStyleTags "" equal
-;
-
-.test "fitted" < true >
-  resetStyles drop
-  [
-    100 vh minHeight auto margin baseline alignItems
-    0.9 rem fontSize "disabled" [ cursorDefault cursor ] hasAttr
-  ] css sheetOf
-  <
-    "min-height:100vh"
-    "margin:auto"
-    "align-items:baseline"
-    "font-size:0.9rem"
-    "[disabled]"
-    "cursor:default"
-  > pieces
-;
-
-.test "extendedLayout" < true >
-  resetStyles drop
-  [
-    grid "minmax(0, 1fr) auto" gridTemplateColumns
-    zero margin 0.5 rem 0.75 rem paddingYX
-    borderBox borderNone backgroundNone listNone
-    relative overflowAuto textLeft tabularNums
-    [ outlineNone "inset 0 0 0 1px #000" boxShadow ] focusVisible
-    [ 0.5 opacity ] disabled
-    "hidden" [ hidden ] hasAttr
-  ] css sheetOf
-  <
-    "display:grid"
-    "grid-template-columns:minmax(0, 1fr) auto"
-    "margin:0"
-    "padding:0.5rem 0.75rem"
-    "box-sizing:border-box"
-    "border:0"
-    "background:none"
-    "list-style:none"
-    "position:relative"
-    "overflow:auto"
-    "text-align:left"
-    "font-variant-numeric:tabular-nums"
-    ":focus-visible{outline:none;box-shadow:inset 0 0 0 1px #000}"
-    ":disabled{opacity:0.5}"
-    "[hidden]{display:none}"
-  > pieces
-;
-
-.test "cssVariablesAndCalc" < true >
-  resetStyles drop
-  [
-    "ink" "#222" hex colorCustomProp
-    "pad" 1 rem lengthCustomProp
-    "ink" colorVar color
-    "pad" lengthVar padding
-    "100% - 2rem" calc width
-    1 rem 2 vw 2 rem clamp fontSize
-  ] css sheetOf
-  <
-    "--ink:#222"
-    "--pad:1rem"
-    "color:var(--ink)"
-    "padding:var(--pad)"
-    "width:calc(100% - 2rem)"
-    "font-size:clamp(1rem, 2vw, 2rem)"
-  > pieces
-;
-
-.test "moduleStyleTagsIncludesSibling" < true >
-  resetStyles drop
-  [ 2 rem padding ] css drop
-  [ flexRow ] css className moduleStyleTags
-  < "display:flex" "padding:2rem" > pieces
-;
-
-.test "editorialHelpers" < true >
-  resetStyles drop
-  [
-    65 ch maxWidth fitContent width 24 px lineHeightLength
-    italic zero inset pointerEventsNone userSelectNone
-    alignStart alignSelf 0 flexShrink
-    0.15 em textUnderlineOffset
-    [ "\"[+]\"" content ] before
-  ] css sheetOf
-  <
-    "max-width:65ch"
-    "width:fit-content"
-    "line-height:24px"
-    "font-style:italic"
-    "inset:0"
-    "pointer-events:none"
-    "user-select:none"
-    "align-self:flex-start"
-    "flex-shrink:0"
-    "text-underline-offset:0.15em"
-    "::before{content:\"[+]\""
-  > pieces
-;
-
-.def cardMarker ( -- Class ) "card" marker ;
-.def checkMarker ( -- Class ) "check" marker ;
-.def detailsMarker ( -- Class ) "details" marker ;
+.def cardMarker ( -- Marker ) "card" marker ;
+.def checkMarker ( -- Marker ) "check" marker ;
+.def detailsMarker ( -- Marker ) "details" marker ;
 
 .def cardInkToken ( -- ColorToken ) "card-ink" hairline colorToken ;
 .def cardPadToken ( -- LengthToken ) "card-pad" 1 rem lengthToken ;
 .def cardAlphaToken ( -- NumToken ) "card-alpha" 0.5 numToken ;
 
-.def baseStyleSample ( -- Style ) [ 1 rem padding ] style ;
-.def inkStyleSample ( -- Style ) [ linkInk color ] style ;
-.def bgStyleSample ( -- Style ) [ paper background ] style ;
-.def liftedStyleSample ( -- Style ) [ 1 opacity 4 px translateX ] style ;
-
-.test "selectorPipelinesAndMarkers" < true >
+.test "markerEmitsNoCssAndWorksWithSel" < true >
   resetStyles drop
+  "solo-group" marker mark sheetOf "" equal
+  cardMarker markerName dup "m" startsWith swap length 8 equal and and
   [ 0 opacity
-    cardMarker Sel/of Sel/hover Sel/in liftedStyleSample whenStyle
+    cardMarker Sel/of Sel/hover Sel/in [ 1 opacity 4 px translateX ] when
     checkMarker Sel/of Sel/checked Sel/peer [ linkInk color ] when
     detailsMarker Sel/of Sel/open Sel/direct [ 90 deg rotate ] when
     Sel/self "(min-width: 768px)" Sel/media [ Sel/disabled ] Sel/not Sel/hover [ paper background ] when
   ] css sheetOf
   <
-    ":hover ."
-    "opacity:1;transform:translateX(4px)"
-    "@media (min-width: 768px){."
-    ":not(:disabled):hover{background:#fffdf8}"
-    ":checked ~ ."
-    "[open] > ."
-    "transform:rotate(90deg)"
+    ":hover .x"
+    "opacity:1}"
+    "transform:translateX(4px)}"
+    "@media (min-width: 768px){.x"
+    ":not(:disabled):hover{background-color:#fffdf8}}"
+    ":checked ~ .x"
+    "[open] > .x"
+    "transform:rotate(90deg)}"
   > pieces
-;
-
-.test "markerEmitsNoStyleTag" < true >
-  resetStyles drop
-  "solo-group" marker sheetOf "" equal
+  and
 ;
 
 .test "selectorTopDownAndHasAndAtRules" < true >
   resetStyles drop
   [ flexRow
     Sel/self Sel/hover cardMarker Sel/of Sel/to [ 1 opacity ] when
-    Sel/self checkMarker Sel/of Sel/invalid Sel/has [ linkInk borderColor ] when
-    "(min-width: 400px)" [ 2 rem padding ] container
+    Sel/self checkMarker Sel/of Sel/invalid Sel/has [ linkInk borderTopColor ] when
+    "(min-width: 400px)" [ 2 rem paddingTop ] container
     "(display: grid)" [ grid ] supports
   ] css sheetOf
   <
-    ":hover ."
-    ":has(."
-    ":invalid){border-color:#7a4b1e}"
+    ":hover ." cardMarker markerName
+    ":has(." checkMarker markerName
+    ":invalid){border-top-color:#7a4b1e}"
     "@container (min-width: 400px){"
     "@supports (display: grid){"
   > pieces
 ;
 
-.test "typedTokens" < true >
+.test "hashedNamesHexNormalizationAndMediaGrouping" < true >
+  resetStyles drop
+  [ flexRow 1 rem padding "#FFFFFF" hex color ] css
+  dup styleClass " " split
+  dup size 4 equal
+  swap true [ dup "x" startsWith swap length 8 equal and and ] fold and
+  swap styleClass
+  [ flexRow 1 rem padding "#ffffff" hex color ] css styleClass
+  equal and
+  [ "(max-width: 720px)" [ 1 rem paddingLeft 2 rem paddingRight ] media ] css drop
+  allStyleText
+  dup "@media (max-width: 720px){" split size 2 equal
+  swap < "padding-left:1rem}" "padding-right:2rem}" > pieces and
+  and
+;
+
+.test "typedTokensAndCssVars" < true >
   resetStyles drop
   [ cardInkToken linkInk setColor
     cardPadToken 2 rem setLength
     cardAlphaToken 1 setNum
     cardInkToken readColor color
-    cardPadToken readLength padding
+    cardPadToken readLength paddingTop
     cardAlphaToken opacityVar
+    "100% - 2rem" calc width
+    1 rem 2 vw 2 rem clamp fontSize
   ] css sheetOf
   <
-    "--card-ink:#7a4b1e"
-    "--card-pad:2rem"
-    "--card-alpha:1"
-    "color:var(--card-ink, #e6e0d4)"
-    "padding:var(--card-pad, 1rem)"
-    "opacity:var(--card-alpha, 0.5)"
-  > pieces
-;
-
-.test "monoidStyleConcat" < true >
-  resetStyles drop
-  emptyStyle baseStyleSample concat inkStyleSample concat bgStyleSample concat
-  toClass styleOf
-  toClass sheetOf
-  <
-    "padding:1rem"
-    "color:#7a4b1e"
-    "background:#fffdf8"
+    "--card-ink:#7a4b1e}"
+    "--card-pad:2rem}"
+    "--card-alpha:1}"
+    "color:var(--card-ink, #e6e0d4)}"
+    "padding-top:var(--card-pad, 1rem)}"
+    "opacity:var(--card-alpha, 0.5)}"
+    "width:calc(100% - 2rem)}"
+    "font-size:clamp(1rem, 2vw, 2rem)}"
   > pieces
 ;
 
@@ -435,7 +355,7 @@
     100 pct 40 rem minLen maxWidth
     10 20 30 0.5 rgba background
     0.7 0.15 240 oklch color
-    "srgb" hairline 50 paper colorMix borderColor
+    "srgb" hairline 50 paper colorMix borderRightColor
     lineThrough textDecoration linkInk textDecorationColor 2 px textDecorationThickness
     lowercase truncate vTop verticalAlign
     borderTopNone borderBottomNone collapse borderCollapse
@@ -446,31 +366,33 @@
     "fade 200ms ease" animation
     cursorNotAllowed cursor
     "state" "open" [ 1 opacity ] attrEq
+    "scroll-snap-type" "x mandatory" declare
   ] css sheetOf
   <
-    "min-height:100dvh"
-    "max-width:min(100%, 40rem)"
-    "background:rgba(10, 20, 30, 0.5)"
-    "color:oklch(0.7 0.15 240)"
-    "border-color:color-mix(in srgb, #e6e0d4 50%, #fffdf8)"
-    "text-decoration:line-through"
-    "text-decoration-color:#7a4b1e"
-    "text-decoration-thickness:2px"
-    "text-transform:lowercase"
-    "text-overflow:ellipsis"
-    "vertical-align:top"
-    "border-top:none"
-    "border-bottom:none"
-    "border-collapse:collapse"
-    "overflow-y:auto"
-    "scroll-margin-top:2rem"
-    "accent-color:#7a4b1e"
-    "-webkit-font-smoothing:antialiased"
-    "object-fit:cover"
-    "aspect-ratio:16 / 9"
-    "transform:translateX(4px) scale(1.1) rotate(45deg)"
-    "animation:fade 200ms ease"
-    "cursor:not-allowed"
+    "min-height:100dvh}"
+    "max-width:min(100%, 40rem)}"
+    "background-color:rgba(10, 20, 30, 0.5)}"
+    "color:oklch(0.7 0.15 240)}"
+    "border-right-color:color-mix(in srgb, #e6e0d4 50%, #fffdf8)}"
+    "text-decoration-line:line-through}"
+    "text-decoration-color:#7a4b1e}"
+    "text-decoration-thickness:2px}"
+    "text-transform:lowercase}"
+    "text-overflow:ellipsis}"
+    "vertical-align:top}"
+    "border-top:none}"
+    "border-bottom:none}"
+    "border-collapse:collapse}"
+    "overflow-y:auto}"
+    "scroll-margin-top:2rem}"
+    "accent-color:#7a4b1e}"
+    "-webkit-font-smoothing:antialiased}"
+    "object-fit:cover}"
+    "aspect-ratio:16 / 9}"
+    "transform:translateX(4px) scale(1.1) rotate(45deg)}"
+    "animation:fade 200ms ease}"
+    "cursor:not-allowed}"
     "[state=\"open\"]{opacity:1}"
+    "scroll-snap-type:x mandatory}"
   > pieces
 ;

@@ -13,7 +13,7 @@
 ''   [ 100 S/pct 68 S/rem S/minLen S/maxWidth
 ''     1 S/rem 2 S/vw 2.5 S/rem S/clamp S/paddingX
 ''     100 S/dvh S/minHeight
-''   ] S/style
+''   ] S/css
 '' ;
 ''
 '' ' Colors (hex, rgba, oklch, colorMix) and transforms
@@ -22,7 +22,7 @@
 ''     "srgb" "#7a4b1e" S/hex 15 "#fffdf8" S/hex S/colorMix S/background
 ''     1 S/px S/solid "#e6e0d4" S/hex S/border
 ''     < 4 S/px S/tTranslateX 1.02 S/tScale > S/transforms
-''   ] S/style
+''   ] S/css
 '' ;
 '' ```
 

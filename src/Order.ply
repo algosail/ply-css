@@ -1,0 +1,210 @@
+'' Internal pure-Ply shorthand-eviction table and CSS cascade priority. Not part of the public API.
+
+.use "@plylang/prelude"
+  equal gt gte lt lte and or add sub mul div max fold all concat
+;
+.use "@plylang/maybe" Maybe Just Nothing ;
+.use "@plylang/strings"
+  length startsWith contains trim trimStart toLower stripPrefix take skip indexOf indexOfFrom
+  takeWhile skipWhile toCodePoints
+;
+
+' --------------------------------------------------------------------------------------------------
+' Shorthand eviction table (ensures right-biased concat works in both shorthand->longhand and longhand->shorthand directions)
+'' Returns the list of child property names that must be evicted when `propName` is set.
+..def evictedChildren ( Str -- ( Array Str ) )
+  "padding" -> drop < "padding-top" "padding-right" "padding-bottom" "padding-left" >,
+  "margin" -> drop < "margin-top" "margin-right" "margin-bottom" "margin-left" >,
+  "gap" -> drop < "row-gap" "column-gap" >,
+  "inset" -> drop < "top" "right" "bottom" "left" >,
+  "overflow" -> drop < "overflow-x" "overflow-y" >,
+  "border-radius" -> drop < "border-top-left-radius" "border-top-right-radius" "border-bottom-right-radius" "border-bottom-left-radius" >,
+  "border" -> drop < "border-top" "border-right" "border-bottom" "border-left" "border-color" "border-top-color" "border-right-color" "border-bottom-color" "border-left-color" >,
+  "border-top" -> drop < "border-top-color" >,
+  "border-right" -> drop < "border-right-color" >,
+  "border-bottom" -> drop < "border-bottom-color" >,
+  "border-left" -> drop < "border-left-color" >,
+  "border-color" -> drop < "border-top-color" "border-right-color" "border-bottom-color" "border-left-color" >,
+  "scroll-margin" -> drop < "scroll-margin-top" >,
+  "scroll-padding" -> drop < "scroll-padding-top" >,
+  _ -> drop <>
+;
+
+' --------------------------------------------------------------------------------------------------
+' Property specificity tier (0 = multi-side shorthand, 1 = side/axis longhand, 2 = side sub-property)
+.def propTier ( Str -- Num )
+  "border-top-color" -> drop 2,
+  "border-right-color" -> drop 2,
+  "border-bottom-color" -> drop 2,
+  "border-left-color" -> drop 2,
+  "padding-top" -> drop 1,
+  "padding-right" -> drop 1,
+  "padding-bottom" -> drop 1,
+  "padding-left" -> drop 1,
+  "margin-top" -> drop 1,
+  "margin-right" -> drop 1,
+  "margin-bottom" -> drop 1,
+  "margin-left" -> drop 1,
+  "row-gap" -> drop 1,
+  "column-gap" -> drop 1,
+  "top" -> drop 1,
+  "right" -> drop 1,
+  "bottom" -> drop 1,
+  "left" -> drop 1,
+  "overflow-x" -> drop 1,
+  "overflow-y" -> drop 1,
+  "border-top" -> drop 1,
+  "border-right" -> drop 1,
+  "border-bottom" -> drop 1,
+  "border-left" -> drop 1,
+  "border-color" -> drop 1,
+  "border-top-left-radius" -> drop 1,
+  "border-top-right-radius" -> drop 1,
+  "border-bottom-right-radius" -> drop 1,
+  "border-bottom-left-radius" -> drop 1,
+  "scroll-margin-top" -> drop 1,
+  "scroll-padding-top" -> drop 1,
+  _ -> drop 0
+;
+
+' --------------------------------------------------------------------------------------------------
+' CSS cascade priority computation
+.def stripNot ( Str -- Str )
+  dup ":not(" indexOf
+  [ Just ->
+      Just>>
+      over ")" pick 5 add indexOfFrom
+      [ Just ->
+          Just>> 1 add
+          [ over swap take ] dip
+          rot swap skip
+          concat stripNot,
+        Nothing -> drop2 ] call,
+    Nothing -> drop ] call
+;
+
+.def bumpIf ( Num Str Str Num -- Num )
+  [ contains ] dip
+  swap [ max ] [ drop ] if
+;
+
+.def lvhaScore ( Str -- Num )
+  stripNot
+  0
+  over ":hover" 10 bumpIf
+  over ":focus" 20 bumpIf
+  over ":focus-within" 25 bumpIf
+  over ":focus-visible" 30 bumpIf
+  over ":active" 40 bumpIf
+  swap ":disabled" 50 bumpIf
+;
+
+.def isRelational ( Str -- Bool )
+  dup " " contains
+  over ">" contains or
+  over "~" contains or
+  over "+" contains or
+  swap ":has(" contains or
+;
+
+.def selectorSubPriority ( Str -- Num )
+  trim
+  dup "&" equal
+  [ drop 100 ]
+  [ dup isRelational
+    [ 500 ]
+    [ dup "::" contains
+      [ 200 ]
+      [ dup "[" contains [ 300 ] [ 400 ] if ]
+      if ]
+    if
+    swap lvhaScore add ]
+  if
+;
+
+.def isDigit ( Num -- Bool ) dup 48 gte swap 57 lte and ;
+
+.def isDigitStr ( Str -- Bool )
+  dup length 1 equal [ toCodePoints [ isDigit ] all ] [ drop false ] if
+;
+
+.def parseIntDigits ( Str -- Num )
+  toCodePoints 0 [ 48 sub swap 10 mul add ] fold
+;
+
+.def pow10 ( Num -- Num )
+  dup 0 lte [ drop 1 ] [ 1 sub pow10 10 mul ] if
+;
+
+.def parsePositiveNum ( Str -- Num )
+  dup [ isDigitStr ] takeWhile
+  swap over length skip
+  dup "." stripPrefix
+  [ Just ->
+      nip Just>> [ isDigitStr ] takeWhile
+      dup length pow10
+      [ parseIntDigits ] dip div,
+    Nothing -> drop2 0 ] call
+  [ parseIntDigits ] dip add
+;
+
+.def unitScale ( Str -- Num )
+  toLower
+  dup "rem" startsWith over "em" startsWith or
+  [ drop 16 ]
+  [ drop 1 ]
+  if
+;
+
+.def parseAfterColon ( Str -- ( Maybe Num ) )
+  dup ":" indexOf
+  [ Just ->
+      Just>> 1 add skip trimStart
+      dup [ isDigitStr ] takeWhile
+      dup "" equal
+      [ drop2 Nothing ]
+      [ drop
+        dup parsePositiveNum
+        swap [ dup isDigitStr swap "." equal or ] skipWhile trimStart unitScale
+        mul Just ]
+      if,
+    Nothing -> drop2 Nothing ] call
+;
+
+.def findWidthPx ( Str Str -- ( Maybe Num ) )
+  over swap indexOf
+  [ Just -> Just>> skip parseAfterColon,
+    Nothing -> drop2 Nothing ] call
+;
+
+.def clampMinPx ( Num -- Num )
+  dup 99999 gt [ drop 99999 ] [ ] if
+;
+
+.def mediaPriority ( Str -- Num )
+  dup "max-width" findWidthPx
+  [ Just -> nip Just>> 100000 swap sub 0 max 300000 add,
+    Nothing ->
+      drop "min-width" findWidthPx
+      [ Just -> Just>> clampMinPx 300000 add,
+        Nothing -> drop 450000 ] call ] call
+;
+
+.def headerPriority ( Str -- Num )
+  trim toLower
+  dup "@supports" startsWith [ drop 100000 ]
+  [ dup "@container" startsWith [ drop 200000 ]
+    [ dup "@media" startsWith
+      [ mediaPriority ]
+      [ drop 500000 ]
+      if ]
+    if ]
+  if
+;
+
+'' Computes deterministic cascade priority from wrapping `@`-rules, selector template, and property specificity tier.
+..def computePriority ( ( Array Str ) Str Str -- Num )
+  propTier
+  [ selectorSubPriority swap 0 [ headerPriority max ] fold add ] dip
+  add
+;

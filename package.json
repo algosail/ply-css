@@ -1,7 +1,7 @@
 {
   "name": "@plylang/css",
-  "version": "3.2.0",
-  "description": "Typed scoped CSS-in-Ply with atomic rule extraction",
+  "version": "3.3.0",
+  "description": "Typed atomic CSS-in-Ply with composable Style Monoid and deterministic priority sorting",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,6 +31,8 @@
     "language": 3
   },
   "dependencies": {
+    "@plylang/map": "^3.0.0",
+    "@plylang/maybe": "^3.0.0",
     "@plylang/prelude": "^3.0.0",
     "@plylang/strings": "^3.0.0"
   },
@@ -42,9 +44,9 @@
       "ply": "./dist/Css.d.ply",
       "import": "./dist/Css.js"
     },
-    "./Style": {
-      "ply": "./dist/Style.d.ply",
-      "import": "./dist/Style.js"
+    "./Decl": {
+      "ply": "./dist/Decl.d.ply",
+      "import": "./dist/Decl.js"
     },
     "./Sheet": {
       "ply": "./dist/Sheet.d.ply",

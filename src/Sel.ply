@@ -2,44 +2,40 @@
 ''
 '' Import qualified as `.use "@plylang/css/Sel" .Sel ;` (kept separate from `@plylang/css` so
 '' words like `Sel/hover`, `Sel/disabled`, and `Sel/media` do not collide with `S/hover`).
-'' Apply a built `Selector` to a `Style` via `S/when` (quotation) or `S/whenStyle` (pure `Style`).
+'' Apply a built `Selector` inside `[ ... ] S/css` via `S/when`.
 ''
-'' ### Bottom-up: child reacts to an ancestor, parent, or sibling
+'' ### Bottom-up: child reacts to an ancestor, parent, or sibling (`group` / `peer`)
 ''
-'' `Sel/of` accepts **any registered `Class`** — you can point straight at an existing `cardClass`:
+'' Because atomic styles consist of many single-property classes, attach a `Marker` (`S/marker`)
+'' to the parent or sibling (via `S/mark`) and target it from children with `Sel/of`:
 ''
 '' ```ply
 '' .use "@plylang/css" .S ;
 '' .use "@plylang/css/Sel" .Sel ;
 ''
-'' .val cardClass ( S/Class )
-''   [ 1 S/rem S/padding 1 S/px S/solid "#e6e0d4" S/hex S/border ] S/css
+'' .val cardGroup ( S/Marker ) "card" S/marker ;
+'' .val checkPeer ( S/Marker ) "check" S/marker ;
+''
+'' .val cardStyle ( S/Style )
+''   < cardGroup S/mark [ 1 S/rem S/padding ] S/css > S/merge
 '' ;
 ''
-'' .val arrowClass ( S/Class )
+'' .val arrowStyle ( S/Style )
 ''   [ 0 S/opacity
-''     ' Emits `.c<card>:hover .c<arrow>{opacity:1;transform:translateX(4px)}`
-''     cardClass Sel/of Sel/hover Sel/in [ 1 S/opacity 4 S/px S/translateX ] S/when
+''     ' Emits `.m<card>:hover .a<op>{opacity:1}` and `.m<card>:hover .a<tr>{transform:translateX(4px)}`
+''     cardGroup Sel/of Sel/hover Sel/in [ 1 S/opacity 4 S/px S/translateX ] S/when
+''     ' Emits `.m<check>:checked ~ .a<col>{color:#7a4b1e}`
+''     checkPeer Sel/of Sel/checked Sel/peer [ "#7a4b1e" S/hex S/color ] S/when
 ''   ] S/css
-'' ;
-'' ```
-''
-'' If the target element has no `Class` of its own (e.g. a bare `<details>` or `<input>`), create
-'' a declaration-free marker with `S/marker`:
-''
-'' ```ply
-'' .val checkPeer ( S/Class ) "check" S/marker ;
-'' .val labelClass ( S/Class )
-''   [ checkPeer Sel/of Sel/checked Sel/peer [ "#7a4b1e" S/hex S/color ] S/when ] S/css
 '' ;
 '' ```
 ''
 '' ### Top-down, `:has(...)`, `:not(...)`, and combined `@media`
 ''
 '' ```ply
-'' .val formFieldClass ( S/Class )
-''   [ ' Parent reacts when a child input is invalid: `&:has(.c<input>:invalid)`
-''     Sel/self inputClass Sel/of Sel/invalid Sel/has [ "#b91c1c" S/hex S/borderColor ] S/when
+'' .val formFieldStyle ( S/Style )
+''   [ ' Parent reacts when a child input is invalid: `&:has(.m<input>:invalid)`
+''     Sel/self inputMark Sel/of Sel/invalid Sel/has [ "#b91c1c" S/hex S/borderColor ] S/when
 ''     ' Hover only when not disabled and on wide viewports
 ''     Sel/self "(min-width: 768px)" Sel/media [ Sel/disabled ] Sel/not Sel/hover
 ''       [ "#fffdf8" S/hex S/background ] S/when
@@ -48,8 +44,8 @@
 '' ```
 
 .use "@plylang/prelude" concat append ;
-..use "Style" Selector when whenStyle ;
-.use "Sheet" Class className ;
+..use "Decl" Selector when ;
+.use "Sheet" Marker markerName ;
 
 .def appendSel ( Selector Str -- Selector ) over selector>> swap concat >>selector ;
 
@@ -67,8 +63,8 @@
 '' Current element selector (`&`).
 ..def self ( -- Selector ) "&" <> Selector ;
 
-'' Selector targeting any registered `Class` or `marker` (`.c...` / `.m...`).
-..def of ( Class -- Selector ) className "." swap concat <> Selector ;
+'' Selector targeting a `Marker` (`.m<hash>`).
+..def of ( Marker -- Selector ) markerName "." swap concat <> Selector ;
 
 '' Selector targeting an HTML tag or raw selector fragment (e.g. `"a"`, `"input"`).
 ..def tag ( Str -- Selector ) <> Selector ;
@@ -129,10 +125,10 @@
 
 ' --------------------------------------------------------------------------------------------------
 ' Relational combinators: bottom-up (child reacts to ancestor / parent / sibling)
-'' Descendant of context (`P &`, e.g. `cardClass Sel/of Sel/hover Sel/in`).
+'' Descendant of context (`P &`, e.g. `cardGroup Sel/of Sel/hover Sel/in`).
 ..def in ( Selector -- Selector ) " &" appendSel ;
 
-'' Direct child of context (`P > &`, e.g. `detailsMarker Sel/of Sel/open Sel/direct`).
+'' Direct child of context (`P > &`, e.g. `detailsMark Sel/of Sel/open Sel/direct`).
 ..def direct ( Selector -- Selector ) " > &" appendSel ;
 
 '' General sibling after context (`P ~ &`, e.g. `checkPeer Sel/of Sel/checked Sel/peer`).
@@ -143,7 +139,7 @@
 
 ' --------------------------------------------------------------------------------------------------
 ' Relational combinators: top-down (parent targets descendant / child / sibling)
-'' Descendant target (`A B`, e.g. `Sel/self Sel/hover arrowClass Sel/of Sel/to`).
+'' Descendant target (`A B`, e.g. `Sel/self Sel/hover arrowMark Sel/of Sel/to`).
 ..def to ( Selector Selector -- Selector ) " " combineSel ;
 
 '' Direct child target (`A > B`).
@@ -166,7 +162,7 @@
   selector>> ":not(" swap concat ")" concat appendSel
 ;
 
-'' Relational `:has(...)` (`A:has(B)`, e.g. `Sel/self inputClass Sel/of Sel/invalid Sel/has`).
+'' Relational `:has(...)` (`A:has(B)`, e.g. `Sel/self inputMark Sel/of Sel/invalid Sel/has`).
 ..def has ( Selector Selector -- Selector )
   [ selector>> ":has(" swap concat ")" concat ] [ atRules>> ] bi
   [ over selector>> swap concat >>selector ] dip

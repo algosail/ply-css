@@ -1,16 +1,16 @@
 '' Layout, spacing, sizing, positioning, overflow, scrolling, and container-query combinators.
 ''
-'' Every word in this module is a pure `( Style ... -- Style )` transformer re-exported from
-'' `@plylang/css`. Combine them inside `[ ... ] S/style` (pure recipe) or `[ ... ] S/css`
-'' (registered `Class`).
+'' Every word in this module is a pure `( Decl ... -- Decl )` transformer re-exported from
+'' `@plylang/css`. Multi-side shorthands (`padding`, `paddingYX`, `margin`, `gap`, `inset`,
+'' `overflow`) expand to longhand properties so merging two atomic `Style` values (e.g.
+'' `1 S/rem S/padding` followed by `2 S/rem S/paddingLeft`) always overrides cleanly.
 ''
 '' ### Examples
 ''
 '' ```ply
 '' .use "@plylang/css" .S ;
 ''
-'' ' Sticky header bar with flex alignment
-'' .val headerClass ( S/Class )
+'' .val headerStyle ( S/Style )
 ''   [ S/sticky S/zero S/top 30 S/zIndex
 ''     S/flexRow S/alignCenter S/alignItems S/spaceBetween S/justifyContent
 ''     1 S/rem 1.5 S/rem S/paddingYX
@@ -18,12 +18,10 @@
 ''   ] S/css
 '' ;
 ''
-'' ' Responsive CSS Grid shell with container query
-'' .val shellClass ( S/Class )
+'' .val shellStyle ( S/Style )
 ''   [ S/grid "minmax(0, 1fr) 18rem" S/gridTemplateColumns
 ''     2 S/rem S/gap
 ''     72 S/rem S/maxWidth S/auto S/marginX
-''     "inline-size" S/containerType
 ''     "(max-width: 48rem)" [ "1fr" S/gridTemplateColumns ] S/media
 ''   ] S/css
 '' ;
@@ -32,234 +30,225 @@
 .use "@plylang/prelude" show concat ;
 .use "Value" Length Align Justify Overflow ;
 .use "Format" lengthText alignText justifyText overflowText ;
-.use "Style" Style declare ;
+.use "Decl" Decl declare ;
 
-.def lengthDecl ( Style Length Str -- Style ) [ lengthText ] dip swap declare ;
-
+.def lengthDecl ( Decl Length Str -- Decl ) [ lengthText ] dip swap declare ;
 .def pairLen ( Length Length -- Str ) [ lengthText ] bia swap " " rot concat concat ;
 
 ' --------------------------------------------------------------------------------------------------
 ' Display and box sizing
 '' Sets `display: flex; flex-direction: row`.
-..def flexRow ( Style -- Style ) "display" "flex" declare "flex-direction" "row" declare ;
+..def flexRow ( Decl -- Decl ) "display" "flex" declare "flex-direction" "row" declare ;
 '' Sets `display: flex; flex-direction: row-reverse`.
-..def flexRowReverse ( Style -- Style ) "display" "flex" declare "flex-direction" "row-reverse" declare ;
+..def flexRowReverse ( Decl -- Decl ) "display" "flex" declare "flex-direction" "row-reverse" declare ;
 '' Sets `display: flex; flex-direction: column`.
-..def flexColumn ( Style -- Style ) "display" "flex" declare "flex-direction" "column" declare ;
+..def flexColumn ( Decl -- Decl ) "display" "flex" declare "flex-direction" "column" declare ;
 '' Sets `display: flex; flex-direction: column-reverse`.
-..def flexColumnReverse ( Style -- Style ) "display" "flex" declare "flex-direction" "column-reverse" declare ;
+..def flexColumnReverse ( Decl -- Decl ) "display" "flex" declare "flex-direction" "column-reverse" declare ;
 '' Sets `flex-wrap: wrap`.
-..def flexWrap ( Style -- Style ) "flex-wrap" "wrap" declare ;
+..def flexWrap ( Decl -- Decl ) "flex-wrap" "wrap" declare ;
 '' Sets `flex-wrap: nowrap`.
-..def flexNowrap ( Style -- Style ) "flex-wrap" "nowrap" declare ;
+..def flexNowrap ( Decl -- Decl ) "flex-wrap" "nowrap" declare ;
 '' Sets `display: block`.
-..def block ( Style -- Style ) "display" "block" declare ;
+..def block ( Decl -- Decl ) "display" "block" declare ;
 '' Sets `display: inline`.
-..def inline ( Style -- Style ) "display" "inline" declare ;
+..def inline ( Decl -- Decl ) "display" "inline" declare ;
 '' Sets `display: inline-block`.
-..def inlineBlock ( Style -- Style ) "display" "inline-block" declare ;
+..def inlineBlock ( Decl -- Decl ) "display" "inline-block" declare ;
 '' Sets `display: inline-flex`.
-..def inlineFlex ( Style -- Style ) "display" "inline-flex" declare ;
+..def inlineFlex ( Decl -- Decl ) "display" "inline-flex" declare ;
 '' Sets `display: grid`.
-..def grid ( Style -- Style ) "display" "grid" declare ;
+..def grid ( Decl -- Decl ) "display" "grid" declare ;
 '' Sets `display: inline-grid`.
-..def inlineGrid ( Style -- Style ) "display" "inline-grid" declare ;
+..def inlineGrid ( Decl -- Decl ) "display" "inline-grid" declare ;
 '' Sets `display: contents` (box disappears while children remain in layout).
-..def displayContents ( Style -- Style ) "display" "contents" declare ;
+..def displayContents ( Decl -- Decl ) "display" "contents" declare ;
 '' Sets `display: none`.
-..def hidden ( Style -- Style ) "display" "none" declare ;
+..def hidden ( Decl -- Decl ) "display" "none" declare ;
 '' Sets `display: none !important`.
-..def hiddenImportant ( Style -- Style ) "display" "none !important" declare ;
+..def hiddenImportant ( Decl -- Decl ) "display" "none !important" declare ;
 '' Sets `box-sizing: border-box`.
-..def borderBox ( Style -- Style ) "box-sizing" "border-box" declare ;
+..def borderBox ( Decl -- Decl ) "box-sizing" "border-box" declare ;
 
 ' --------------------------------------------------------------------------------------------------
 ' Flex and Grid items
 '' Sets the `flex` shorthand (e.g. `"1 1 auto" S/flex`).
-..def flex ( Style Str -- Style ) "flex" swap declare ;
+..def flex ( Decl Str -- Decl ) "flex" swap declare ;
 '' Sets `flex-grow`.
-..def flexGrow ( Style Num -- Style ) show "flex-grow" swap declare ;
+..def flexGrow ( Decl Num -- Decl ) show "flex-grow" swap declare ;
 '' Sets `flex-shrink`.
-..def flexShrink ( Style Num -- Style ) show "flex-shrink" swap declare ;
+..def flexShrink ( Decl Num -- Decl ) show "flex-shrink" swap declare ;
 '' Sets `flex-basis`.
-..def flexBasis ( Style Length -- Style ) "flex-basis" lengthDecl ;
+..def flexBasis ( Decl Length -- Decl ) "flex-basis" lengthDecl ;
 '' Sets flex/grid item `order`.
-..def order ( Style Num -- Style ) show "order" swap declare ;
+..def order ( Decl Num -- Decl ) show "order" swap declare ;
 
 '' Sets `grid-template-columns` (e.g. `"repeat(3, 1fr)" S/gridTemplateColumns`).
-..def gridTemplateColumns ( Style Str -- Style ) "grid-template-columns" swap declare ;
+..def gridTemplateColumns ( Decl Str -- Decl ) "grid-template-columns" swap declare ;
 '' Sets `grid-template-rows`.
-..def gridTemplateRows ( Style Str -- Style ) "grid-template-rows" swap declare ;
+..def gridTemplateRows ( Decl Str -- Decl ) "grid-template-rows" swap declare ;
 '' Sets `grid-auto-columns`.
-..def gridAutoColumns ( Style Str -- Style ) "grid-auto-columns" swap declare ;
+..def gridAutoColumns ( Decl Str -- Decl ) "grid-auto-columns" swap declare ;
 '' Sets `grid-auto-rows`.
-..def gridAutoRows ( Style Str -- Style ) "grid-auto-rows" swap declare ;
+..def gridAutoRows ( Decl Str -- Decl ) "grid-auto-rows" swap declare ;
 '' Sets `grid-auto-flow` (e.g. `"column"`, `"dense"`).
-..def gridAutoFlow ( Style Str -- Style ) "grid-auto-flow" swap declare ;
+..def gridAutoFlow ( Decl Str -- Decl ) "grid-auto-flow" swap declare ;
 '' Sets `grid-column` (e.g. `"1 / -1"`).
-..def gridColumn ( Style Str -- Style ) "grid-column" swap declare ;
+..def gridColumn ( Decl Str -- Decl ) "grid-column" swap declare ;
 '' Sets `grid-row`.
-..def gridRow ( Style Str -- Style ) "grid-row" swap declare ;
+..def gridRow ( Decl Str -- Decl ) "grid-row" swap declare ;
 '' Sets `grid-area`.
-..def gridArea ( Style Str -- Style ) "grid-area" swap declare ;
+..def gridArea ( Decl Str -- Decl ) "grid-area" swap declare ;
 
 ' --------------------------------------------------------------------------------------------------
 ' Alignment
 '' Sets `align-items` (e.g. `S/alignCenter S/alignItems`).
-..def alignItems ( Style Align -- Style ) alignText "align-items" swap declare ;
+..def alignItems ( Decl Align -- Decl ) alignText "align-items" swap declare ;
 '' Sets `align-self`.
-..def alignSelf ( Style Align -- Style ) alignText "align-self" swap declare ;
+..def alignSelf ( Decl Align -- Decl ) alignText "align-self" swap declare ;
 '' Sets `align-content`.
-..def alignContent ( Style Justify -- Style ) justifyText "align-content" swap declare ;
+..def alignContent ( Decl Justify -- Decl ) justifyText "align-content" swap declare ;
 '' Sets `justify-content` (e.g. `S/spaceBetween S/justifyContent`).
-..def justifyContent ( Style Justify -- Style ) justifyText "justify-content" swap declare ;
+..def justifyContent ( Decl Justify -- Decl ) justifyText "justify-content" swap declare ;
 '' Sets `justify-self`.
-..def justifySelf ( Style Justify -- Style ) justifyText "justify-self" swap declare ;
+..def justifySelf ( Decl Justify -- Decl ) justifyText "justify-self" swap declare ;
 '' Sets `justify-items`.
-..def justifyItems ( Style Align -- Style ) alignText "justify-items" swap declare ;
+..def justifyItems ( Decl Align -- Decl ) alignText "justify-items" swap declare ;
 '' Sets `place-items`.
-..def placeItems ( Style Align -- Style ) alignText "place-items" swap declare ;
+..def placeItems ( Decl Align -- Decl ) alignText "place-items" swap declare ;
 '' Sets `place-content`.
-..def placeContent ( Style Justify -- Style ) justifyText "place-content" swap declare ;
+..def placeContent ( Decl Justify -- Decl ) justifyText "place-content" swap declare ;
 '' Sets `place-self`.
-..def placeSelf ( Style Align -- Style ) alignText "place-self" swap declare ;
+..def placeSelf ( Decl Align -- Decl ) alignText "place-self" swap declare ;
 
 ' --------------------------------------------------------------------------------------------------
-' Gaps, padding, margin, and sizing
-'' Sets `gap` between flex or grid items.
-..def gap ( Style Length -- Style ) "gap" lengthDecl ;
+' Gaps, padding, margin, and sizing (compact single-class shorthands + priority-ordered longhands)
+'' Sets `gap` between flex or grid items (1 compact atom; overridden by `rowGap` / `columnGap`).
+..def gap ( Decl Length -- Decl ) "gap" lengthDecl ;
 '' Sets `row-gap`.
-..def rowGap ( Style Length -- Style ) "row-gap" lengthDecl ;
+..def rowGap ( Decl Length -- Decl ) "row-gap" lengthDecl ;
 '' Sets `column-gap`.
-..def columnGap ( Style Length -- Style ) "column-gap" lengthDecl ;
+..def columnGap ( Decl Length -- Decl ) "column-gap" lengthDecl ;
 
-'' Sets `padding` on all four sides.
-..def padding ( Style Length -- Style ) "padding" lengthDecl ;
+'' Sets `padding` on all four sides (1 compact atom; overridden by `paddingX`/`paddingY`/`paddingTop`/...).
+..def padding ( Decl Length -- Decl ) "padding" lengthDecl ;
 '' Sets `padding-left` and `padding-right` to the same length.
-..def paddingX ( Style Length -- Style )
-  dup [ "padding-left" lengthDecl ] dip "padding-right" lengthDecl
-;
+..def paddingX ( Decl Length -- Decl ) dup [ paddingLeft ] dip paddingRight ;
 '' Sets `padding-top` and `padding-bottom` to the same length.
-..def paddingY ( Style Length -- Style )
-  dup [ "padding-top" lengthDecl ] dip "padding-bottom" lengthDecl
-;
-'' Sets vertical and horizontal padding (`padding: <y> <x>`).
-..def paddingYX ( Style Length Length -- Style ) pairLen "padding" swap declare ;
+..def paddingY ( Decl Length -- Decl ) dup [ paddingTop ] dip paddingBottom ;
+'' Sets vertical and horizontal padding (`padding: <y> <x>`, 1 compact atom).
+..def paddingYX ( Decl Length Length -- Decl ) pairLen "padding" swap declare ;
 '' Sets `padding-top`.
-..def paddingTop ( Style Length -- Style ) "padding-top" lengthDecl ;
+..def paddingTop ( Decl Length -- Decl ) "padding-top" lengthDecl ;
 '' Sets `padding-right`.
-..def paddingRight ( Style Length -- Style ) "padding-right" lengthDecl ;
+..def paddingRight ( Decl Length -- Decl ) "padding-right" lengthDecl ;
 '' Sets `padding-bottom`.
-..def paddingBottom ( Style Length -- Style ) "padding-bottom" lengthDecl ;
+..def paddingBottom ( Decl Length -- Decl ) "padding-bottom" lengthDecl ;
 '' Sets `padding-left`.
-..def paddingLeft ( Style Length -- Style ) "padding-left" lengthDecl ;
+..def paddingLeft ( Decl Length -- Decl ) "padding-left" lengthDecl ;
 
-'' Sets `margin` on all four sides.
-..def margin ( Style Length -- Style ) "margin" lengthDecl ;
+'' Sets `margin` on all four sides (1 compact atom; overridden by `marginX`/`marginY`/`marginTop`/...).
+..def margin ( Decl Length -- Decl ) "margin" lengthDecl ;
 '' Sets `margin-left` and `margin-right` to the same length (e.g. `S/auto S/marginX`).
-..def marginX ( Style Length -- Style )
-  dup [ "margin-left" lengthDecl ] dip "margin-right" lengthDecl
-;
+..def marginX ( Decl Length -- Decl ) dup [ marginLeft ] dip marginRight ;
 '' Sets `margin-top` and `margin-bottom` to the same length.
-..def marginY ( Style Length -- Style )
-  dup [ "margin-top" lengthDecl ] dip "margin-bottom" lengthDecl
-;
-'' Sets vertical and horizontal margin (`margin: <y> <x>`).
-..def marginYX ( Style Length Length -- Style ) pairLen "margin" swap declare ;
+..def marginY ( Decl Length -- Decl ) dup [ marginTop ] dip marginBottom ;
+'' Sets vertical and horizontal margin (`margin: <y> <x>`, 1 compact atom).
+..def marginYX ( Decl Length Length -- Decl ) pairLen "margin" swap declare ;
 '' Sets `margin-top`.
-..def marginTop ( Style Length -- Style ) "margin-top" lengthDecl ;
+..def marginTop ( Decl Length -- Decl ) "margin-top" lengthDecl ;
 '' Sets `margin-right`.
-..def marginRight ( Style Length -- Style ) "margin-right" lengthDecl ;
+..def marginRight ( Decl Length -- Decl ) "margin-right" lengthDecl ;
 '' Sets `margin-bottom`.
-..def marginBottom ( Style Length -- Style ) "margin-bottom" lengthDecl ;
+..def marginBottom ( Decl Length -- Decl ) "margin-bottom" lengthDecl ;
 '' Sets `margin-left`.
-..def marginLeft ( Style Length -- Style ) "margin-left" lengthDecl ;
+..def marginLeft ( Decl Length -- Decl ) "margin-left" lengthDecl ;
 
 '' Sets `width`.
-..def width ( Style Length -- Style ) "width" lengthDecl ;
+..def width ( Decl Length -- Decl ) "width" lengthDecl ;
 '' Sets `max-width`.
-..def maxWidth ( Style Length -- Style ) "max-width" lengthDecl ;
+..def maxWidth ( Decl Length -- Decl ) "max-width" lengthDecl ;
 '' Sets `min-width`.
-..def minWidth ( Style Length -- Style ) "min-width" lengthDecl ;
+..def minWidth ( Decl Length -- Decl ) "min-width" lengthDecl ;
 '' Sets `height`.
-..def height ( Style Length -- Style ) "height" lengthDecl ;
+..def height ( Decl Length -- Decl ) "height" lengthDecl ;
 '' Sets `max-height`.
-..def maxHeight ( Style Length -- Style ) "max-height" lengthDecl ;
+..def maxHeight ( Decl Length -- Decl ) "max-height" lengthDecl ;
 '' Sets `min-height`.
-..def minHeight ( Style Length -- Style ) "min-height" lengthDecl ;
+..def minHeight ( Decl Length -- Decl ) "min-height" lengthDecl ;
 '' Sets equal `width` and `height` (e.g. `2 S/rem S/boxSize`).
-..def boxSize ( Style Length -- Style ) dup [ width ] dip height ;
+..def boxSize ( Decl Length -- Decl ) dup [ width ] dip height ;
 '' Sets `aspect-ratio` (e.g. `"16 / 9" S/aspectRatio`).
-..def aspectRatio ( Style Str -- Style ) "aspect-ratio" swap declare ;
+..def aspectRatio ( Decl Str -- Decl ) "aspect-ratio" swap declare ;
 
 ' --------------------------------------------------------------------------------------------------
 ' Positioning and stacking
 '' Sets `position: static`.
-..def positionStatic ( Style -- Style ) "position" "static" declare ;
+..def positionStatic ( Decl -- Decl ) "position" "static" declare ;
 '' Sets `position: relative`.
-..def relative ( Style -- Style ) "position" "relative" declare ;
+..def relative ( Decl -- Decl ) "position" "relative" declare ;
 '' Sets `position: absolute`.
-..def absolute ( Style -- Style ) "position" "absolute" declare ;
+..def absolute ( Decl -- Decl ) "position" "absolute" declare ;
 '' Sets `position: fixed`.
-..def fixed ( Style -- Style ) "position" "fixed" declare ;
+..def fixed ( Decl -- Decl ) "position" "fixed" declare ;
 '' Sets `position: sticky`.
-..def sticky ( Style -- Style ) "position" "sticky" declare ;
-'' Sets `inset` on all four edges (e.g. `S/zero S/inset`).
-..def inset ( Style Length -- Style ) "inset" lengthDecl ;
+..def sticky ( Decl -- Decl ) "position" "sticky" declare ;
+'' Sets `inset` on all four edges (1 compact atom, e.g. `S/zero S/inset`).
+..def inset ( Decl Length -- Decl ) "inset" lengthDecl ;
 '' Sets `left` and `right` to the same length.
-..def insetX ( Style Length -- Style ) dup [ left ] dip right ;
+..def insetX ( Decl Length -- Decl ) dup [ left ] dip right ;
 '' Sets `top` and `bottom` to the same length.
-..def insetY ( Style Length -- Style ) dup [ top ] dip bottom ;
+..def insetY ( Decl Length -- Decl ) dup [ top ] dip bottom ;
 '' Sets `top`.
-..def top ( Style Length -- Style ) "top" lengthDecl ;
+..def top ( Decl Length -- Decl ) "top" lengthDecl ;
 '' Sets `right`.
-..def right ( Style Length -- Style ) "right" lengthDecl ;
+..def right ( Decl Length -- Decl ) "right" lengthDecl ;
 '' Sets `bottom`.
-..def bottom ( Style Length -- Style ) "bottom" lengthDecl ;
+..def bottom ( Decl Length -- Decl ) "bottom" lengthDecl ;
 '' Sets `left`.
-..def left ( Style Length -- Style ) "left" lengthDecl ;
+..def left ( Decl Length -- Decl ) "left" lengthDecl ;
 '' Sets `z-index`.
-..def zIndex ( Style Num -- Style ) show "z-index" swap declare ;
+..def zIndex ( Decl Num -- Decl ) show "z-index" swap declare ;
 
 ' --------------------------------------------------------------------------------------------------
 ' Overflow, scrolling, and container queries
-'' Sets `overflow` using a typed `Overflow` keyword.
-..def overflow ( Style Overflow -- Style ) overflowText "overflow" swap declare ;
+'' Sets `overflow` using a typed `Overflow` keyword (1 compact atom; overridden by `overflowX`/`overflowY`).
+..def overflow ( Decl Overflow -- Decl ) overflowText "overflow" swap declare ;
 '' Sets `overflow-x` using a typed `Overflow` keyword.
-..def overflowX ( Style Overflow -- Style ) overflowText "overflow-x" swap declare ;
+..def overflowX ( Decl Overflow -- Decl ) overflowText "overflow-x" swap declare ;
 '' Sets `overflow-y` using a typed `Overflow` keyword.
-..def overflowY ( Style Overflow -- Style ) overflowText "overflow-y" swap declare ;
-'' Shorthand for `overflow: auto`.
-..def overflowAuto ( Style -- Style ) "overflow" "auto" declare ;
-'' Shorthand for `overflow: hidden`.
-..def overflowHidden ( Style -- Style ) "overflow" "hidden" declare ;
-'' Shorthand for `overflow-x: auto`.
-..def overflowXAuto ( Style -- Style ) "overflow-x" "auto" declare ;
-'' Shorthand for `overflow-x: clip`.
-..def overflowXClip ( Style -- Style ) "overflow-x" "clip" declare ;
-'' Shorthand for `overflow-y: auto`.
-..def overflowYAuto ( Style -- Style ) "overflow-y" "auto" declare ;
-'' Shorthand for `overflow-y: hidden`.
-..def overflowYHidden ( Style -- Style ) "overflow-y" "hidden" declare ;
+..def overflowY ( Decl Overflow -- Decl ) overflowText "overflow-y" swap declare ;
+'' Sets `overflow: auto`.
+..def overflowAuto ( Decl -- Decl ) "overflow" "auto" declare ;
+'' Sets `overflow: hidden`.
+..def overflowHidden ( Decl -- Decl ) "overflow" "hidden" declare ;
+'' Sets `overflow-x: auto`.
+..def overflowXAuto ( Decl -- Decl ) "overflow-x" "auto" declare ;
+'' Sets `overflow-x: clip`.
+..def overflowXClip ( Decl -- Decl ) "overflow-x" "clip" declare ;
+'' Sets `overflow-y: auto`.
+..def overflowYAuto ( Decl -- Decl ) "overflow-y" "auto" declare ;
+'' Sets `overflow-y: hidden`.
+..def overflowYHidden ( Decl -- Decl ) "overflow-y" "hidden" declare ;
 
 '' Sets `scroll-margin` on all four sides.
-..def scrollMargin ( Style Length -- Style ) "scroll-margin" lengthDecl ;
+..def scrollMargin ( Decl Length -- Decl ) "scroll-margin" lengthDecl ;
 '' Sets `scroll-margin-top` (useful for anchor targets below a sticky header).
-..def scrollMarginTop ( Style Length -- Style ) "scroll-margin-top" lengthDecl ;
+..def scrollMarginTop ( Decl Length -- Decl ) "scroll-margin-top" lengthDecl ;
 '' Sets `scroll-padding` on all four sides.
-..def scrollPadding ( Style Length -- Style ) "scroll-padding" lengthDecl ;
+..def scrollPadding ( Decl Length -- Decl ) "scroll-padding" lengthDecl ;
 '' Sets `scroll-padding-top`.
-..def scrollPaddingTop ( Style Length -- Style ) "scroll-padding-top" lengthDecl ;
+..def scrollPaddingTop ( Decl Length -- Decl ) "scroll-padding-top" lengthDecl ;
 '' Sets `scroll-behavior: smooth`.
-..def scrollSmooth ( Style -- Style ) "scroll-behavior" "smooth" declare ;
+..def scrollSmooth ( Decl -- Decl ) "scroll-behavior" "smooth" declare ;
 '' Sets `scroll-snap-type` (e.g. `"x mandatory"`).
-..def scrollSnapType ( Style Str -- Style ) "scroll-snap-type" swap declare ;
+..def scrollSnapType ( Decl Str -- Decl ) "scroll-snap-type" swap declare ;
 '' Sets `scroll-snap-align` (e.g. `"start"`, `"center"`).
-..def scrollSnapAlign ( Style Str -- Style ) "scroll-snap-align" swap declare ;
+..def scrollSnapAlign ( Decl Str -- Decl ) "scroll-snap-align" swap declare ;
 '' Sets `overscroll-behavior` (e.g. `"contain"`, `"none"`).
-..def overscrollBehavior ( Style Str -- Style ) "overscroll-behavior" swap declare ;
+..def overscrollBehavior ( Decl Str -- Decl ) "overscroll-behavior" swap declare ;
 
 '' Sets `container-type` (e.g. `"inline-size"`) to enable `@container` queries on descendants.
-..def containerType ( Style Str -- Style ) "container-type" swap declare ;
+..def containerType ( Decl Str -- Decl ) "container-type" swap declare ;
 '' Sets `container-name` for named `@container` queries.
-..def containerName ( Style Str -- Style ) "container-name" swap declare ;
+..def containerName ( Decl Str -- Decl ) "container-name" swap declare ;

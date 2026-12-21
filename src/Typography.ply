@@ -1,14 +1,14 @@
 '' Font, text alignment, decoration, wrapping, and truncation combinators.
 ''
-'' Every word in this module is a pure `( Style ... -- Style )` transformer re-exported from
-'' `@plylang/css`.
+'' Every word in this module is a pure `( Decl ... -- Decl )` transformer re-exported from
+'' `@plylang/css`. Shorthands like `fontInherit` and `textDecoration` expand to longhand properties
+'' so atomic `Style` composition via `concat` / `S/merge` overrides predictably.
 ''
 '' ### Examples
 ''
 '' ```ply
 '' .use "@plylang/css" .S ;
 ''
-'' ' Display heading
 '' .val headingStyle ( S/Style )
 ''   [ 1.75 S/rem S/fontSize
 ''     600 S/fontWeight
@@ -16,107 +16,108 @@
 ''     -0.02 S/em S/letterSpacing
 ''     S/fontAntialiased
 ''     "balance" S/textWrap
-''   ] S/style
+''   ] S/css
 '' ;
 ''
-'' ' Editorial link with custom underline offset
-'' .val linkClass ( S/Class )
+'' .val linkStyle ( S/Style )
 ''   [ S/underline S/textDecoration
 ''     0.18 S/em S/textUnderlineOffset
 ''     1 S/px S/textDecorationThickness
 ''     [ S/decorationNone S/textDecoration ] S/hover
 ''   ] S/css
 '' ;
-''
-'' ' Numeric counter with aligned digits and ellipsis truncation
-'' .val counterClass ( S/Class )
-''   [ S/tabularNums S/textRight S/truncate ] S/css
-'' ;
 '' ```
 
 .use "@plylang/prelude" show ;
 .use "Value" Length Color Decoration TextTransform VerticalAlign ;
 .use "Format" lengthText colorText decorationText textTransformText verticalAlignText ;
-.use "Style" Style declare ;
+.use "Decl" Decl declare ;
 
-.def lengthDecl ( Style Length Str -- Style ) [ lengthText ] dip swap declare ;
+.def lengthDecl ( Decl Length Str -- Decl ) [ lengthText ] dip swap declare ;
 
-'' Sets `font: inherit` (handy for `<button>` and `<input>` elements).
-..def fontInherit ( Style -- Style ) "font" "inherit" declare ;
+'' Inherits `font-family`, `font-size`, `font-weight`, `font-style`, and `line-height` as atomic longhands so later overrides (e.g. `fontSize`) always win cleanly.
+..def fontInherit ( Decl -- Decl )
+  "font-family" "inherit" declare
+  "font-size" "inherit" declare
+  "font-weight" "inherit" declare
+  "font-style" "inherit" declare
+  "line-height" "inherit" declare
+;
 '' Sets `font-family`.
-..def fontFamily ( Style Str -- Style ) "font-family" swap declare ;
+..def fontFamily ( Decl Str -- Decl ) "font-family" swap declare ;
 '' Sets `font-size`.
-..def fontSize ( Style Length -- Style ) "font-size" lengthDecl ;
+..def fontSize ( Decl Length -- Decl ) "font-size" lengthDecl ;
 '' Sets numeric `font-weight` (e.g. `400`, `600`, `700`).
-..def fontWeight ( Style Num -- Style ) show "font-weight" swap declare ;
+..def fontWeight ( Decl Num -- Decl ) show "font-weight" swap declare ;
 '' Sets `font-style: italic`.
-..def italic ( Style -- Style ) "font-style" "italic" declare ;
+..def italic ( Decl -- Decl ) "font-style" "italic" declare ;
 '' Sets `font-style: normal`.
-..def fontNormal ( Style -- Style ) "font-style" "normal" declare ;
+..def fontNormal ( Decl -- Decl ) "font-style" "normal" declare ;
 '' Enables crisp font smoothing (`-webkit-font-smoothing: antialiased` and `-moz-osx-font-smoothing: grayscale`).
-..def fontAntialiased ( Style -- Style )
+..def fontAntialiased ( Decl -- Decl )
   "-webkit-font-smoothing" "antialiased" declare
   "-moz-osx-font-smoothing" "grayscale" declare
 ;
 '' Sets `letter-spacing`.
-..def letterSpacing ( Style Length -- Style ) "letter-spacing" lengthDecl ;
+..def letterSpacing ( Decl Length -- Decl ) "letter-spacing" lengthDecl ;
 '' Sets unitless `line-height` multiplier (e.g. `1.5 S/lineHeight`).
-..def lineHeight ( Style Num -- Style ) show "line-height" swap declare ;
+..def lineHeight ( Decl Num -- Decl ) show "line-height" swap declare ;
 '' Sets `line-height` with an explicit `Length` unit (e.g. `24 S/px S/lineHeightLength`).
-..def lineHeightLength ( Style Length -- Style ) "line-height" lengthDecl ;
+..def lineHeightLength ( Decl Length -- Decl ) "line-height" lengthDecl ;
 
-'' Sets `text-decoration` using a typed `Decoration` keyword.
-..def textDecoration ( Style Decoration -- Style )
-  decorationText "text-decoration" swap declare
+'' Sets `text-decoration-line` using a typed `Decoration` keyword (longhand so `textDecorationColor` and `textDecorationThickness` never conflict).
+..def textDecoration ( Decl Decoration -- Decl )
+  decorationText "text-decoration-line" swap declare
 ;
 '' Sets `text-decoration-color`.
-..def textDecorationColor ( Style Color -- Style )
+..def textDecorationColor ( Decl Color -- Decl )
   colorText "text-decoration-color" swap declare
 ;
 '' Sets `text-decoration-thickness`.
-..def textDecorationThickness ( Style Length -- Style )
+..def textDecorationThickness ( Decl Length -- Decl )
   "text-decoration-thickness" lengthDecl
 ;
 '' Sets `text-underline-offset`.
-..def textUnderlineOffset ( Style Length -- Style ) "text-underline-offset" lengthDecl ;
+..def textUnderlineOffset ( Decl Length -- Decl ) "text-underline-offset" lengthDecl ;
 
 '' Sets `text-align: left`.
-..def textLeft ( Style -- Style ) "text-align" "left" declare ;
+..def textLeft ( Decl -- Decl ) "text-align" "left" declare ;
 '' Sets `text-align: center`.
-..def textCenter ( Style -- Style ) "text-align" "center" declare ;
+..def textCenter ( Decl -- Decl ) "text-align" "center" declare ;
 '' Sets `text-align: right`.
-..def textRight ( Style -- Style ) "text-align" "right" declare ;
+..def textRight ( Decl -- Decl ) "text-align" "right" declare ;
 '' Sets `text-transform` using a typed `TextTransform` keyword.
-..def textTransform ( Style TextTransform -- Style )
+..def textTransform ( Decl TextTransform -- Decl )
   textTransformText "text-transform" swap declare
 ;
 '' Shorthand for `text-transform: uppercase`.
-..def uppercase ( Style -- Style ) "text-transform" "uppercase" declare ;
+..def uppercase ( Decl -- Decl ) "text-transform" "uppercase" declare ;
 '' Shorthand for `text-transform: lowercase`.
-..def lowercase ( Style -- Style ) "text-transform" "lowercase" declare ;
+..def lowercase ( Decl -- Decl ) "text-transform" "lowercase" declare ;
 '' Shorthand for `text-transform: capitalize`.
-..def capitalize ( Style -- Style ) "text-transform" "capitalize" declare ;
+..def capitalize ( Decl -- Decl ) "text-transform" "capitalize" declare ;
 '' Shorthand for `text-transform: none`.
-..def textTransformNone ( Style -- Style ) "text-transform" "none" declare ;
+..def textTransformNone ( Decl -- Decl ) "text-transform" "none" declare ;
 '' Sets `font-variant-numeric: tabular-nums` so digits align vertically in tables and counters.
-..def tabularNums ( Style -- Style ) "font-variant-numeric" "tabular-nums" declare ;
+..def tabularNums ( Decl -- Decl ) "font-variant-numeric" "tabular-nums" declare ;
 '' Sets `vertical-align` using a typed `VerticalAlign` keyword.
-..def verticalAlign ( Style VerticalAlign -- Style )
+..def verticalAlign ( Decl VerticalAlign -- Decl )
   verticalAlignText "vertical-align" swap declare
 ;
 '' Sets `text-overflow: ellipsis`.
-..def textOverflowEllipsis ( Style -- Style ) "text-overflow" "ellipsis" declare ;
-'' Single-line ellipsis truncation (`overflow: hidden; text-overflow: ellipsis; white-space: nowrap`).
-..def truncate ( Style -- Style )
-  "overflow" "hidden" declare
+..def textOverflowEllipsis ( Decl -- Decl ) "text-overflow" "ellipsis" declare ;
+'' Single-line ellipsis truncation (`overflow-x/y: hidden; text-overflow: ellipsis; white-space: nowrap`).
+..def truncate ( Decl -- Decl )
+  "overflow-x" "hidden" declare
+  "overflow-y" "hidden" declare
   "text-overflow" "ellipsis" declare
   "white-space" "nowrap" declare
 ;
 '' Sets `word-break` (e.g. `"break-word"`, `"keep-all"`).
-..def wordBreak ( Style Str -- Style ) "word-break" swap declare ;
+..def wordBreak ( Decl Str -- Decl ) "word-break" swap declare ;
 '' Sets `overflow-wrap` (e.g. `"anywhere"`, `"break-word"`).
-..def overflowWrap ( Style Str -- Style ) "overflow-wrap" swap declare ;
+..def overflowWrap ( Decl Str -- Decl ) "overflow-wrap" swap declare ;
 '' Sets `white-space` (e.g. `"nowrap"`, `"pre-wrap"`).
-..def whiteSpace ( Style Str -- Style ) "white-space" swap declare ;
+..def whiteSpace ( Decl Str -- Decl ) "white-space" swap declare ;
 '' Sets `text-wrap` (e.g. `"balance"`, `"pretty"`).
-..def textWrap ( Style Str -- Style ) "text-wrap" swap declare ;
+..def textWrap ( Decl Str -- Decl ) "text-wrap" swap declare ;
