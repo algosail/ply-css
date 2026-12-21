@@ -1,89 +1,45 @@
-'' Atomic CSS compilation (`css`), `Style` Monoid (`concat`, `merge`, `none`), `Marker`, `@keyframes`, `global`, and sorted CSS emission.
+'' Pure atomic CSS compilation, deterministic priority sorting, SSR stylesheet collection, and browser runtime injection.
 ''
-'' ### Atomic `Style` Monoid
+'' ### How styles become CSS
 ''
-'' Every call to `[ ... ] S/css` compiles declarations into one atomic rule per CSS property per
-'' selector/media context (e.g. `.x4k9m2p1{display:flex}`, `.x1htbm6r:hover{color:#020a0e}`)
-'' and returns a `Style` (`Map SlotKey AtomClass`).
-''
-'' Because `Style` is a `Monoid` under right-biased `concat` (with `S/none` as identity), you can
-'' freely combine pre-registered `.val` styles at render time — in both SSR (`Html`) and reactive
-'' islands (`View`) — without creating new CSS rules or risking specificity conflicts:
-''
-'' ```ply
-'' .use "@plylang/prelude" concat ;
-'' .use "@plylang/css" .S ;
-''
-'' ' Register atomic styles at module top level so `kit build` extracts every atom
-'' .val btnBase ( S/Style )
-''   [ S/inlineFlex S/alignCenter S/alignItems
-''     0.5 S/rem 1 S/rem S/paddingYX
-''     "#f0f2f4" S/hex S/background
-''     "#020a0e" S/hex S/color
-''   ] S/css
-'' ;
-''
-'' ' Delta override — only declare what changes!
-'' .val btnActive ( S/Style )
-''   [ "#020a0e" S/hex S/background
-''     "#f0f2f4" S/hex S/color
-''   ] S/css
-'' ;
-''
-'' ' Combine any number of styles cleanly; later atoms evict conflicting earlier ones
-'' .val activeBtn ( S/Style ) < btnBase btnActive > S/merge ;
-'' ```
+'' 1. Creating and composing `Style` values (`S/padding`, `S/hover`, `S/media`, `S/global`, `S/merge`,
+''    `concat`) is **100% pure** — zero side effects and zero phantom atoms.
+'' 2. When a `Style` is applied via `S/applyStyle` (called by `T/styled` and `T/bindStyle` in `@plylang/kit`),
+''    only the **surviving** atomic slots (after shorthand eviction and right-biased overrides) are compiled
+''    into deterministic `x<hash>` classes and emitted:
+''    - **On SSR (`isBrowser == false`)**: rules are cached in a monotonic priority-sorted map and
+''      `usedStyleTags` emits one `<style data-css="ply-page">` containing only the global rules and atoms
+''      actually present on that page.
+''    - **In the browser (`isBrowser == true`)**: dynamic island atoms not yet injected are binary-inserted
+''      by priority into `<style data-css="ply-runtime">` via `CSSStyleSheet.insertRule`.
 ''
 '' ### Deterministic CSS priority order
 ''
-'' When emitted via `allStyleText`, `allStyleTag`, or `usedStyleTags`, rules are sorted strictly by
-'' priority so cascade order never depends on module import order:
 '' `keyframes` < `global` < base atoms < `::pseudo` < `[attr]` < LVHA (`:hover` < `:focus` <
 '' `:focus-within` < `:focus-visible` < `:active` < `:disabled`) < relational/descendant <
 '' `@supports` < `@container` < `@media` (narrower `max-width` and wider `min-width` win).
 '' Adjacent rules sharing the same `@`-rule header are grouped into a single `@`-block.
-''
-'' ### Markers, `@keyframes`, and `global`
-''
-'' ```ply
-'' .val cardGroup ( S/Marker ) "card" S/marker ;
-'' .val cardStyle ( S/Style ) < cardGroup S/mark [ 1 S/rem S/padding ] S/css > S/merge ;
-''
-'' .val fadeIn ( Str )
-''   [ "from" [ 0 S/opacity ] S/frame
-''     "to"   [ 1 S/opacity ] S/frame
-''   ] S/keyframes
-'' ;
-''
-'' .val resetBody ( Unit ) "body" [ S/zero S/margin S/fontAntialiased ] S/global ;
-'' ```
 
 .use "@plylang/prelude"
-  Semigroup Monoid Setoid Ord Ordering EQ LT GT concat empty equal lte compare inc
+  Setoid Ord Ordering EQ LT GT concat equal lte compare inc
   map fold append intercalate size and or not
 ;
-.use "@plylang/maybe" Maybe Just Nothing fromMaybe ;
+.use "@plylang/maybe" Maybe Just Nothing ;
 .use "@plylang/strings" split contains trim replaceAll joinWith lastIndexOf take skip ;
-.use "@plylang/map" Map emptyMap singleton insert delete member foldWithKey values ;
-.use "Decl" DeclItem Prop Nest AtRule Decl emptyDecl ;
+.use "@plylang/map" Map emptyMap insert delete member foldWithKey values ;
+.use "Style"
+  Style StyleItem Prop Nest AtRule GlobalRule KeyframeRule MarkClass
+  Keyframe Keyframes Marker StyleLike toStyle declare
+;
 .use "Order" evictedChildren computePriority ;
 
 .foreign hashStr ( Str -- Str ) ;
 .foreign isBrowser ( -- Bool ) ;
-
-'' An atomic CSS style mapping each `(atRules, selector, property)` slot to its hashed class name (`x<hash>`).
-'' Forms a right-biased `Monoid` (`concat` / `S/merge` / `S/none`) where later atoms evict conflicting earlier ones.
-..newtype Style = (Map Str Str) ;
-
-'' A deterministic, declaration-free marker class (`m<hash>`) for targeting ancestors or siblings via `Sel/of`.
-'' Attach to elements with `S/mark` (or directly via `StyleLike`).
-..data Marker .name Str ;
-
-'' One stop inside a `@keyframes` animation, pairing an offset label (`"from"`, `"50%"`, `"to"`) with its `Decl`.
-..data Keyframe .stop Str .body Decl ;
+.foreign injectRule ( Str Num Str -- Unit ) ;
+.foreign resetBrowserRules ( -- Unit ) ;
 
 ' --------------------------------------------------------------------------------------------------
-' Pure-Ply ordered stylesheet registry (backed by @plylang/map AVL tree)
+' Pure-Ply ordered stylesheet registry (monotonic SSR cache backed by @plylang/map AVL tree)
 .data SortKey
   .priority Num
   .order Num
@@ -94,6 +50,7 @@
   .name Str
   .atHeader Str
   .body Str
+  .priority Num
   .isGlobal Bool
 ;
 
@@ -128,32 +85,33 @@
 .var sortedRules ( (Map SortKey RuleEntry) ) emptyMap ;
 .var globalSeq ( Num ) 0 ;
 
-.def storeRuleNow ( RuleEntry Num -- Unit )
-  ' entry priority -> inserts into seenRules and sortedRules
-  over isGlobal>>
+.def fullRuleCss ( RuleEntry -- Str )
+  dup atHeader>> "" equal
+  [ body>> ]
+  [ [ atHeader>> "{" concat ] [ body>> ] bi concat "}" concat ]
+  if
+;
+
+.def storeRuleNow ( RuleEntry -- Unit )
+  dup isGlobal>>
   [ globalSeq dup inc .globalSeq = ]
   [ 0 ]
   if
-  pick name>>
+  over [ priority>> ] [ name>> ] bi
   seenRules over true insert .seenRules =
-  SortKey
+  rot swap SortKey
   swap
   sortedRules unrot insert .sortedRules =
   unit
 ;
 
-.def addRule ( Str Str Str Num Bool -- Unit )
-  ' name atHeader body priority isGlobal
-  swap
-  ' name atHeader body isGlobal priority
-  [ RuleEntry ] dip
-  ' entry priority
-  isBrowser
-  [ drop2 unit ]
-  [ over body>> "" equal
-    [ drop2 unit ]
-    [ over name>> seenRules swap member
-      [ drop2 unit ]
+.def registerEntry ( RuleEntry -- Unit )
+  dup body>> "" equal
+  [ drop unit ]
+  [ isBrowser
+    [ [ name>> ] [ priority>> ] [ fullRuleCss ] tri injectRule ]
+    [ dup name>> seenRules swap member
+      [ drop unit ]
       [ storeRuleNow ]
       if ]
     if ]
@@ -161,96 +119,16 @@
 ;
 
 ' --------------------------------------------------------------------------------------------------
-' Style Monoid & StyleLike (with shorthand-to-longhand child eviction)
-.def splitSlotPrefix ( Str -- Str Str )
-  ' slotKey -> (prefixWithPipeOrEmpty, propName)
-  dup "|" lastIndexOf
-  [ Just ->
-      Just>> inc
-      dup2 take
-      [ skip ] dip swap,
-    Nothing -> drop "" swap ] call
-;
-
-.def evictForKey ( ( Map Str Str ) Str -- ( Map Str Str ) )
-  splitSlotPrefix evictedChildren
-  swap [ swap concat delete ] cons
-  [ swap ] dip fold
-;
-
-.def insertSlot ( ( Map Str Str ) Str Str -- ( Map Str Str ) )
-  [ dup [ evictForKey ] dip ] dip
-  insert
-;
-
-.def mergeMapsRight ( ( Map Str Str ) ( Map Str Str ) -- ( Map Str Str ) )
-  swap [ insertSlot ] foldWithKey
-;
-
-.impl Semigroup Style
-  .concat [ [ Style>> ] bia mergeMapsRight Style ]
-;
-
-.impl Monoid Style
-  .empty [ emptyMap Style ]
-;
-
-.impl Setoid Style
-  .equal [ [ Style>> ] bia equal ]
-;
-
-'' Empty atomic `Style` with no atoms (Monoid identity for `concat` and `S/merge`).
-..def none ( -- Style ) emptyMap Style ;
-
-'' Combines an array of `Style` values left-to-right (later atoms evict conflicting earlier ones).
-..def merge ( ( Array Style ) -- Style ) none [ concat ] fold ;
-
-'' Converts a `Style` into a space-separated HTML `class` attribute string (deterministically ordered).
-..def styleClass ( Style -- Str ) Style>> values " " joinWith ;
-
+' Pure marker & keyframes constructors
 '' Creates a deterministic declaration-free `Marker` (`m<hash>`) that emits no CSS rule.
-'' Use with `Sel/of` for `group` / `peer` / `:has` selectors and attach to elements via `S/mark`.
+'' Use with `Sel/of` for `group` / `peer` / `:has` selectors and attach to elements via `T/styled` or `S/mark`.
 ..def marker ( Str -- Marker )
   "marker:" swap concat hashStr "m" swap concat Marker
 ;
 
-'' Returns the generated marker class name string (e.g. `"m7a2c9q3"`).
-..def markerName ( Marker -- Str ) name>> ;
-
-'' Wraps a `Marker` into a `Style` so it can be combined with `concat` / `S/merge`.
-..def mark ( Marker -- Style )
-  name>> dup "$m:" swap concat swap singleton Style
-;
-
-'' Polymorphic conversion into a `Style`, implemented for `Style`, `Array Style`, `Maybe Style`, and `Marker`.
-..class StyleLike s
-  '' Converts a `StyleLike` value into an atomic `Style`.
-  .toStyle ( s -- Style )
-;
-
-.impl StyleLike Style
-  .toStyle [ ]
-;
-
-.impl StyleLike (Array Style)
-  .toStyle [ merge ]
-;
-
-.impl StyleLike (Maybe Style)
-  .toStyle [ none fromMaybe ]
-;
-
-.impl StyleLike Marker
-  .toStyle [ mark ]
-;
-
-' --------------------------------------------------------------------------------------------------
-' Atomic compiler (Decl -> Style)
 .def escapeClosingTag ( Str -- Str ) "</" split "<\\/" intercalate ;
 
-.def expandOne ( Str Str -- Str )
-  swap "&" swap replaceAll
-;
+.def expandOne ( Str Str -- Str ) swap "&" swap replaceAll ;
 
 .def expandSelector ( Str Str -- Str )
   over "," contains
@@ -260,16 +138,107 @@
   if
 ;
 
+.data RuleBuilder .selector Str .decls Str .nested Str ;
+
+.def newBuilder ( Str -- RuleBuilder ) "" "" RuleBuilder ;
+.def oneDecl ( Str Str -- Str ) swap ":" concat swap concat ;
+.def joinDecl ( Str Str Str -- Str )
+  oneDecl swap dup "" equal
+  [ drop ]
+  [ ";" rot concat concat ]
+  if
+;
+.def ruleText ( Str Str -- Str ) swap "{" concat swap concat "}" concat ;
+.def appendNested ( RuleBuilder Str -- RuleBuilder ) over nested>> swap concat >>nested ;
+.def flushRule ( RuleBuilder -- Str ) dup [ selector>> ] [ decls>> ] bi ruleText swap nested>> concat ;
+.def finalize ( RuleBuilder -- Str ) dup decls>> "" equal [ nested>> ] [ flushRule ] if ;
+
+.def renderItem ( RuleBuilder StyleItem -- RuleBuilder )
+  _ Prop -> [ dup decls>> ] dip Prop>> joinDecl >>decls,
+  _ Nest ->
+    over selector>> swap Nest>>
+    [ expandSelector ] dip
+    renderAt appendNested,
+  _ AtRule ->
+    over selector>> swap AtRule>>
+    [ swap ] dip renderAt ruleText appendNested,
+  _ GlobalRule -> drop,
+  _ KeyframeRule -> drop,
+  _ MarkClass -> drop
+;
+
+.def renderAt ( Str ( Array StyleItem ) -- Str ) swap newBuilder [ renderItem ] fold finalize ;
+
+.def frameText ( Keyframe -- Str ) [ stop>> ] [ body>> ] bi renderAt ;
+
+.def atKeyframes ( Str Str -- Str )
+  swap "@keyframes " swap concat "{" concat swap concat "}" concat
+;
+
+.def keyframesCss ( Str ( Array Keyframe ) -- Str )
+  [ frameText ] map "" intercalate atKeyframes escapeClosingTag
+;
+
+'' Builds a pure `Keyframes` animation (hashed name `k<hash>` + `@keyframes` rule, priority `0`).
+'' Attach to any element's `Style` with `S/animate` so the `@keyframes` rule travels automatically with the style.
+..def keyframes ( ( Array Keyframe ) -- Keyframes )
+  dup [ frameText ] map "" intercalate hashStr "k" swap concat
+  dup rot KeyframeRule <> swap append Style
+  Keyframes
+;
+
+'' Returns the hashed animation name (`"k<hash>"`) of a `Keyframes` value.
+..def keyframeName ( Keyframes -- Str ) name>> ;
+
+'' Returns the pure `@keyframes` `Style` rule of a `Keyframes` value (for standalone inclusion).
+..def keyframeStyle ( Keyframes -- Style ) rule>> ;
+
+'' Combines a `Keyframes` rule with `animation: <name> <timing>` (e.g. `fadeIn "200ms ease" S/animate`).
+..def animate ( Keyframes Str -- Style )
+  over name>> " " concat swap concat "animation" swap declare
+  swap rule>> swap concat
+;
+
+' --------------------------------------------------------------------------------------------------
+' Pure atomic compiler (Style -> Compiled: surviving atoms, markers, and global/keyframe entries)
 .def wrapAtText ( Str Str -- Str )
   swap [ "{" concat ] dip concat "}" concat
+;
+
+.def applyAtChain ( Str ( Array Str ) -- Str )
+  swap [ wrapAtText ] fold
 ;
 
 .data CompileCtx .atRules (Array Str) .sel Str ;
 
 .data AtomSpec .ctx CompileCtx .prop Str .val Str ;
 
-.def applyAtChain ( Str ( Array Str ) -- Str )
-  swap [ wrapAtText ] fold
+.data Compiled
+  .atoms (Map Str RuleEntry)
+  .markers (Array Str)
+  .globals (Array RuleEntry)
+;
+
+.def emptyCompiled ( -- Compiled ) emptyMap <> <> Compiled ;
+
+.def splitSlotPrefix ( Str -- Str Str )
+  dup "|" lastIndexOf
+  [ Just ->
+      Just>> inc
+      dup2 take
+      [ skip ] dip swap,
+    Nothing -> drop "" swap ] call
+;
+
+.def evictForKey ( ( Map Str RuleEntry ) Str -- ( Map Str RuleEntry ) )
+  splitSlotPrefix evictedChildren
+  swap [ swap concat delete ] cons
+  [ swap ] dip fold
+;
+
+.def insertSlot ( ( Map Str RuleEntry ) Str RuleEntry -- ( Map Str RuleEntry ) )
+  [ dup [ evictForKey ] dip ] dip
+  insert
 ;
 
 .def slotKeyOf ( CompileCtx Str -- Str )
@@ -306,17 +275,40 @@
   swap val>> ":" swap concat concat hashStr "x" swap concat
 ;
 
-.def storeAtom ( Str AtomSpec -- Unit )
-  dup2 swap atomInnerText
-  [ dup ctx>> [ atRules>> ] [ sel>> ] bi rot prop>> computePriority ] dip2
-  rot false addRule
-;
-
-.def registerAtom ( ( Map Str Str ) AtomSpec -- ( Map Str Str ) )
+.def compileAtomEntry ( AtomSpec -- Str RuleEntry )
   dup [ ctx>> ] [ prop>> ] bi slotKeyOf
   over over computeAtomName
-  dup [ rot ] dip swap storeAtom drop
-  insertSlot
+  ' spec slotKey atomName
+  rot dup2 swap atomInnerText
+  ' slotKey atomName spec atHeader body
+  rot dup ctx>> [ atRules>> ] [ sel>> ] bi rot prop>> computePriority
+  ' slotKey atomName atHeader body priority
+  false RuleEntry
+;
+
+.def addAtom ( Compiled AtomSpec -- Compiled )
+  compileAtomEntry
+  [ dup atoms>> ] dip2 insertSlot >>atoms
+;
+
+.def addMarker ( Compiled Str -- Compiled )
+  over markers>> swap append >>markers
+;
+
+.def addGlobal ( Compiled Str ( Array StyleItem ) -- Compiled )
+  renderAt escapeClosingTag
+  dup "" equal
+  [ drop ]
+  [ dup hashStr "g" swap concat
+    "" rot 10 true RuleEntry
+    [ dup globals>> ] dip append >>globals ]
+  if
+;
+
+.def addKeyframes ( Compiled Str ( Array Keyframe ) -- Compiled )
+  over swap keyframesCss
+  "" swap 0 true RuleEntry
+  [ dup globals>> ] dip append >>globals
 ;
 
 .def prependAt ( ( Array Str ) Str -- ( Array Str ) )
@@ -331,14 +323,14 @@
   over atRules>> swap prependAt >>atRules
 ;
 
-.def compileItems ( ( Map Str Str ) CompileCtx Decl -- ( Map Str Str ) )
+.def compileItems ( Compiled CompileCtx ( Array StyleItem ) -- Compiled )
   [ swap ] dip unrot
   swap [ compileOne ] cons
   fold
 ;
 
-.def compileOne ( ( Map Str Str ) DeclItem CompileCtx -- ( Map Str Str ) )
-  _ Prop _ -> [ Prop>> ] dip unrot AtomSpec registerAtom,
+.def compileOne ( Compiled StyleItem CompileCtx -- Compiled )
+  _ Prop _ -> [ Prop>> ] dip unrot AtomSpec addAtom,
   _ Nest _ ->
     [ Nest>> ] dip
     rot pushNest
@@ -346,72 +338,26 @@
   _ AtRule _ ->
     [ AtRule>> ] dip
     rot pushAt
-    swap compileItems
+    swap compileItems,
+  _ GlobalRule _ -> drop GlobalRule>> addGlobal,
+  _ KeyframeRule _ -> drop KeyframeRule>> addKeyframes,
+  _ MarkClass _ -> drop MarkClass>> addMarker
 ;
 
-'' Compiles a declaration quotation into an atomic `Style`, registering each atom in the sheet.
-'' Call in top-level `.val` bindings so `kit build` extracts every atom into static CSS.
-..def css ( ( Decl -- Decl ) -- Style )
-  emptyDecl swap call
-  [ emptyMap <> "&" CompileCtx ] dip
+.def compileStyle ( Style -- Compiled )
+  Style>>
+  [ emptyCompiled <> "&" CompileCtx ] dip
   compileItems
-  Style
 ;
 
-' --------------------------------------------------------------------------------------------------
-' @keyframes and global rules
-.data RuleBuilder .selector Str .decls Str .nested Str ;
-
-.def newBuilder ( Str -- RuleBuilder ) "" "" RuleBuilder ;
-.def oneDecl ( Str Str -- Str ) swap ":" concat swap concat ;
-.def joinDecl ( Str Str Str -- Str )
-  oneDecl swap dup "" equal
-  [ drop ]
-  [ ";" rot concat concat ]
-  if
-;
-.def ruleText ( Str Str -- Str ) swap "{" concat swap concat "}" concat ;
-.def appendNested ( RuleBuilder Str -- RuleBuilder ) over nested>> swap concat >>nested ;
-.def flushRule ( RuleBuilder -- Str ) dup [ selector>> ] [ decls>> ] bi ruleText swap nested>> concat ;
-.def finalize ( RuleBuilder -- Str ) dup decls>> "" equal [ nested>> ] [ flushRule ] if ;
-
-.def renderItem ( RuleBuilder DeclItem -- RuleBuilder )
-  _ Prop -> [ dup decls>> ] dip Prop>> joinDecl >>decls,
-  _ Nest ->
-    over selector>> swap Nest>>
-    [ expandSelector ] dip
-    renderAt appendNested,
-  _ AtRule ->
-    over selector>> swap AtRule>>
-    [ swap ] dip renderAt ruleText appendNested
+.def compiledClass ( Compiled -- Str )
+  [ markers>> ] [ atoms>> values [ name>> ] map ] bi concat " " joinWith
 ;
 
-.def renderAt ( Str Decl -- Str ) swap newBuilder [ renderItem ] fold finalize ;
-
-'' Adds one stop (offset label + declaration quotation) to a `@keyframes` stop list.
-..def frame ( ( Array Keyframe ) Str ( Decl -- Decl ) -- ( Array Keyframe ) )
-  [ emptyDecl swap call ] call Keyframe append
-;
-
-.def frameText ( Keyframe -- Str ) [ stop>> ] [ body>> ] bi renderAt ;
-
-.def atKeyframes ( Str Str -- Str )
-  swap "@keyframes " swap concat "{" concat swap concat "}" concat
-;
-
-'' Registers a `@keyframes` animation (priority `0`) and returns its hashed animation name (`"k..."`).
-..def keyframes ( ( ( Array Keyframe ) -- ( Array Keyframe ) ) -- Str )
-  [ <> ] dip call [ frameText ] map "" intercalate
-  dup hashStr "k" swap concat
-  swap over swap atKeyframes escapeClosingTag
-  over "" rot 0 true addRule drop
-;
-
-'' Registers a classless global CSS rule (priority `10`, always before all atomic rules).
-..def global ( Str ( Decl -- Decl ) -- Unit )
-  [ emptyDecl swap call ] call renderAt escapeClosingTag
-  dup hashStr "g" swap concat
-  "" rot 10 true addRule
+.def emitCompiled ( Compiled -- Str )
+  dup globals>> [ registerEntry ] map drop
+  dup atoms>> values [ registerEntry ] map drop
+  compiledClass
 ;
 
 ' --------------------------------------------------------------------------------------------------
@@ -450,10 +396,14 @@
   if
 ;
 
-.def renderMatching ( ( RuleEntry -- Bool ) -- Str )
+.def renderFromMap ( ( Map SortKey RuleEntry ) ( RuleEntry -- Bool ) -- Str )
   [ stepEmit ] cons
-  sortedRules "" "" EmitState rot foldWithKey
+  "" "" EmitState swap foldWithKey
   closeOpenAt out>>
+;
+
+.def renderMatching ( ( RuleEntry -- Bool ) -- Str )
+  sortedRules swap renderFromMap
 ;
 
 .def pad ( Str -- Str ) " " swap concat " " concat ;
@@ -468,30 +418,75 @@
 .def wrapStyleTag ( Str -- Str )
   dup "" equal
   [ ]
-  [ "<style data-css=\"app\">" swap concat "</style>" concat ]
+  [ "<style data-css=\"ply-page\">" swap concat "</style>" concat ]
   if
 ;
 
+' --------------------------------------------------------------------------------------------------
+' Public API
+'' Compiles a `StyleLike` into its surviving atomic rules, registers them (SSR cache or browser runtime
+'' `CSSStyleSheet`), and returns the space-separated HTML `class` string.
+'' Called automatically by `T/styled` and `T/bindStyle` in `@plylang/kit`.
+..def applyStyle ( s. StyleLike s => s -- Str )
+  toStyle compileStyle emitCompiled
+;
+
+'' Registers a global `StyleLike` (such as a theme reset built with `S/global`) and discards the empty class string.
+..def emitGlobal ( s. StyleLike s => s -- Unit )
+  applyStyle drop unit
+;
+
+'' Purely computes the space-separated HTML `class` string for a `StyleLike` without mutating any stylesheet registry.
+..def styleClass ( s. StyleLike s => s -- Str )
+  toStyle compileStyle compiledClass
+;
+
+.data LocalAcc .rules (Map SortKey RuleEntry) .seq Num ;
+
+.def insertLocalRule ( LocalAcc RuleEntry -- LocalAcc )
+  over seq>>
+  over isGlobal>> [ ] [ drop 0 ] if
+  over [ priority>> ] [ name>> ] bi
+  rot swap SortKey
+  swap
+  [ dup rules>> ] dip2 insert >>rules
+  dup seq>> inc >>seq
+;
+
+.def compiledToCss ( Compiled -- Str )
+  dup globals>>
+  emptyMap 0 LocalAcc
+  [ insertLocalRule ] fold
+  swap atoms>> values swap
+  [ insertLocalRule ] fold
+  rules>>
+  [ drop true ] renderFromMap
+;
+
+'' Purely compiles a `StyleLike` directly into priority-sorted, `@media`-grouped CSS text without touching any global state.
+..def styleCss ( s. StyleLike s => s -- Str )
+  toStyle compileStyle compiledToCss
+;
+
 '' Returns all registered rules (keyframes, globals, and atoms) sorted by priority as a single CSS string.
-'' Used by `kit build` to emit one deduplicated, cacheable `app.<hash>.css` file.
 ..def allStyleText ( -- Str ) [ drop true ] renderMatching ;
 
-'' Returns a single `<style data-css="app">` tag containing all registered rules sorted by priority.
-'' Used in dev mode so dynamic island states are always styled without per-module chunk hacks.
+'' Returns a single `<style data-css="ply-page">` tag containing all registered rules sorted by priority.
 ..def allStyleTag ( -- Str ) allStyleText wrapStyleTag ;
 
-'' Returns a `<style data-css="app">` tag containing only the global rules and atoms referenced in the markup, sorted by priority.
+'' Returns a `<style data-css="ply-page">` tag containing only the global rules and atoms referenced in the markup classes, sorted by priority.
 ..def usedStyleTags ( Str -- Str )
   pad [ entryUsedIn ] cons renderMatching wrapStyleTag
 ;
 
-'' Returns a `<style data-css="app">` tag containing all registered `@keyframes` and `global` rules.
+'' Returns a `<style data-css="ply-page">` tag containing all registered `@keyframes` and `global` rules.
 ..def globalStyleTags ( -- Str ) [ isGlobal>> ] renderMatching wrapStyleTag ;
 
-'' Clears all registered atoms, keyframes, and global rules from the in-memory registry (useful in tests).
+'' Clears all registered atoms, keyframes, and global rules from the in-memory and browser registries (useful in tests).
 ..def resetStyles ( -- Unit )
   emptyMap .seenRules =
   emptyMap .sortedRules =
   0 .globalSeq =
+  resetBrowserRules drop
   unit
 ;

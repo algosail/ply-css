@@ -1,0 +1,210 @@
+'' Pure functional `Style` Monoid, `StyleLike` typeclass, nesting shorthands, `@`-rules, `global`, and `Selector`.
+''
+'' Every styling word in `@plylang/css` produces a pure `Style` value with **zero side effects**
+'' and **zero phantom atoms**. Combine styles freely anywhere (`Theme.ply`, views, `if` branches,
+'' `S/hover`, `S/media`, `S/global`, `T/styled`, `T/bindStyle`) using `concat` or `< ... > S/merge`.
+''
+'' ### Examples
+''
+'' ```ply
+'' .use "@plylang/css" .S ;
+'' .use "@plylang/css/Sel" .Sel ;
+''
+'' .val textMono ( S/Style ) "\"Amicoma Mono\", monospace" S/fontFamily ;
+'' .val textSmall ( S/Style ) 0.75 S/rem S/fontSize ;
+'' .val narrow ( s. S/StyleLike s => s -- S/Style ) "(max-width: 720px)" swap S/media ;
+''
+'' .val cardStyle ( S/Style )
+''   < S/flexRow
+''     1 S/rem S/padding
+''     "#020a0e" S/hex S/color
+''     "#7a4b1e" S/hex S/color S/hover
+''     < S/flexColumn 0.5 S/rem S/padding > narrow
+''   > S/merge
+'' ;
+'' ```
+
+.use "@plylang/prelude" Semigroup Monoid concat empty append fold equal ;
+.use "@plylang/maybe" Maybe fromMaybe ;
+
+'' One stop inside a `@keyframes` animation, pairing an offset label (`"from"`, `"50%"`, `"to"`) with its items.
+..data Keyframe .stop Str .body (Array StyleItem) ;
+
+'' Pure AST node inside a `Style`: atomic declaration, nested selector, `@`-rule, global rule, keyframes, or marker class.
+..data StyleItem
+  | Prop .name Str .value Str
+  | Nest .template Str .body (Array StyleItem)
+  | AtRule .header Str .body (Array StyleItem)
+  | GlobalRule .selector Str .body (Array StyleItem)
+  | KeyframeRule .name Str .stops (Array Keyframe)
+  | MarkClass .className Str
+;
+
+'' A pure, composable CSS style value forming a `Monoid` under `concat` / `S/merge` (identity `S/none`).
+'' Creating or merging `Style` values performs zero side effects; atoms are compiled and emitted only when applied.
+..newtype Style = (Array StyleItem) ;
+
+'' A deterministic, declaration-free marker class (`m<hash>`) for targeting ancestors or siblings via `Sel/of`.
+'' Attach to elements directly via `T/styled` or combine into a `Style` via `S/mark`.
+..data Marker .name Str ;
+
+'' A pure `@keyframes` animation pairing its hashed name (`k<hash>`) with its `@keyframes` `Style` rule.
+..data Keyframes .name Str .rule Style ;
+
+'' Composable CSS selector paired with wrapping `@`-rules (`@media`, `@container`, `@supports`).
+'' Built with `@plylang/css/Sel` and applied via `S/when`.
+..data Selector .selector Str .atRules (Array Str) ;
+
+.impl Semigroup Style
+  .concat [ [ Style>> ] bia concat Style ]
+;
+
+.impl Monoid Style
+  .empty [ <> Style ]
+;
+
+'' Empty `Style` with no rules (Monoid identity for `concat` and `S/merge`).
+..def none ( -- Style ) <> Style ;
+
+'' Combines an array of `Style` values left-to-right (later conflicting slots override earlier ones).
+..def merge ( ( Array Style ) -- Style ) none [ concat ] fold ;
+
+'' Returns the generated marker class name string (e.g. `"m7a2c9q3"`).
+..def markerName ( Marker -- Str ) name>> ;
+
+'' Wraps a `Marker` into a `Style` so it can be combined with `concat` / `S/merge`.
+..def mark ( Marker -- Style ) name>> MarkClass <> swap append Style ;
+
+'' Polymorphic conversion into a `Style`, implemented for `Style`, `Array Style`, `Maybe Style`, and `Marker`.
+..class StyleLike s
+  '' Converts a `StyleLike` value into a `Style`.
+  .toStyle ( s -- Style )
+;
+
+.impl StyleLike Style
+  .toStyle [ ]
+;
+
+.impl StyleLike (Array Style)
+  .toStyle [ merge ]
+;
+
+.impl StyleLike (Maybe Style)
+  .toStyle [ none fromMaybe ]
+;
+
+.impl StyleLike Marker
+  .toStyle [ mark ]
+;
+
+' --------------------------------------------------------------------------------------------------
+' Core style constructors
+'' Creates a single raw CSS declaration (`name` under `value`, e.g. `"clip-path" "inset(0)" S/declare`).
+'' Prefer typed combinators from `Layout`, `Typography`, `Visual`, and `Token`; reserve `declare`
+'' strictly for CSS properties without a typed combinator.
+..def declare ( Str Str -- Style ) Prop <> swap append Style ;
+
+'' Nests a `StyleLike` under an `&`-templated selector (e.g. `"&:hover"`, `".m1:hover &"`).
+..def nest ( s. StyleLike s => Str s -- Style )
+  toStyle Style>> Nest <> swap append Style
+;
+
+'' Wraps a `StyleLike` inside an `@`-rule header (e.g. `"@media (max-width: 720px)"`).
+..def atRule ( s. StyleLike s => Str s -- Style )
+  toStyle Style>> AtRule <> swap append Style
+;
+
+.def wrapAtRule ( ( Array StyleItem ) Str -- ( Array StyleItem ) )
+  swap AtRule <> swap append
+;
+
+'' Applies a `StyleLike` under a composed `Selector` (e.g. `cardGroup Sel/of Sel/hover Sel/in < 1 S/opacity > S/when`).
+..def when ( s. StyleLike s => Selector s -- Style )
+  toStyle Style>>
+  over selector>>
+  dup "&" equal
+  [ drop ]
+  [ swap Nest <> swap append ]
+  if
+  swap atRules>> swap [ wrapAtRule ] fold
+  Style
+;
+
+'' Builds a pure classless global CSS rule (priority `10`, emitted before all atomic rules).
+'' Accepts any `StyleLike` (including composed theme `Style` values with nested `S/hover` / `S/media`).
+..def global ( s. StyleLike s => Str s -- Style )
+  toStyle Style>> GlobalRule <> swap append Style
+;
+
+'' Builds one stop (offset label + `StyleLike`) for `S/keyframes` (e.g. `"from" 0 S/opacity S/frame`).
+..def frame ( s. StyleLike s => Str s -- Keyframe )
+  toStyle Style>> Keyframe
+;
+
+' --------------------------------------------------------------------------------------------------
+' Local pseudo-class, pseudo-element, attribute, and @-rule shorthands
+'' Nests a `StyleLike` under `&:hover`.
+..def hover ( s. StyleLike s => s -- Style ) "&:hover" swap nest ;
+'' Nests a `StyleLike` under `&:focus`.
+..def focus ( s. StyleLike s => s -- Style ) "&:focus" swap nest ;
+'' Nests a `StyleLike` under `&:focus-visible`.
+..def focusVisible ( s. StyleLike s => s -- Style ) "&:focus-visible" swap nest ;
+'' Nests a `StyleLike` under `&:focus-within`.
+..def focusWithin ( s. StyleLike s => s -- Style ) "&:focus-within" swap nest ;
+'' Nests a `StyleLike` under `&:active`.
+..def active ( s. StyleLike s => s -- Style ) "&:active" swap nest ;
+'' Nests a `StyleLike` under `&:checked`.
+..def checked ( s. StyleLike s => s -- Style ) "&:checked" swap nest ;
+'' Nests a `StyleLike` under `&:disabled`.
+..def disabled ( s. StyleLike s => s -- Style ) "&:disabled" swap nest ;
+'' Nests a `StyleLike` under `&[open]` (e.g. `<details open>` or `<dialog open>`).
+..def open ( s. StyleLike s => s -- Style ) "&[open]" swap nest ;
+'' Nests a `StyleLike` under `&:first-child`.
+..def firstChild ( s. StyleLike s => s -- Style ) "&:first-child" swap nest ;
+'' Nests a `StyleLike` under `&:last-child`.
+..def lastChild ( s. StyleLike s => s -- Style ) "&:last-child" swap nest ;
+'' Nests a `StyleLike` under `&::before`.
+..def before ( s. StyleLike s => s -- Style ) "&::before" swap nest ;
+'' Nests a `StyleLike` under `&::after`.
+..def after ( s. StyleLike s => s -- Style ) "&::after" swap nest ;
+'' Nests a `StyleLike` under `&::placeholder`.
+..def placeholder ( s. StyleLike s => s -- Style ) "&::placeholder" swap nest ;
+'' Nests a `StyleLike` under `&::selection`.
+..def selection ( s. StyleLike s => s -- Style ) "&::selection" swap nest ;
+'' Nests a `StyleLike` under `&::marker` (e.g. `<summary>` disclosure triangle or list markers).
+..def markerPseudo ( s. StyleLike s => s -- Style ) "&::marker" swap nest ;
+
+'' Nests a `StyleLike` under a descendant selector (`& <sel>`, e.g. `"a" < ... > S/descendant`).
+..def descendant ( s. StyleLike s => Str s -- Style )
+  [ "& " swap concat ] dip nest
+;
+
+'' Nests a `StyleLike` under a direct-child selector (`& > <sel>`, e.g. `"span" < ... > S/child`).
+..def child ( s. StyleLike s => Str s -- Style )
+  [ "& > " swap concat ] dip nest
+;
+
+'' Nests a `StyleLike` under an attribute presence selector (`&[<attr>]`, e.g. `"disabled" S/hidden S/hasAttr`).
+..def hasAttr ( s. StyleLike s => Str s -- Style )
+  [ "&[" swap concat "]" concat ] dip nest
+;
+
+'' Nests a `StyleLike` under an attribute equality selector (`&[<attr>="<val>"]`, e.g. `"state" "open" 1 S/opacity S/attrEq`).
+..def attrEq ( s. StyleLike s => Str Str s -- Style )
+  [ [ "&[" swap concat "=\"" concat ] dip concat "\"]" concat ] dip nest
+;
+
+'' Wraps a `StyleLike` in `@media <query>` (e.g. `"(max-width: 720px)" < ... > S/media`).
+..def media ( s. StyleLike s => Str s -- Style )
+  [ "@media " swap concat ] dip atRule
+;
+
+'' Wraps a `StyleLike` in `@container <query>` (e.g. `"(min-width: 400px)" < ... > S/container`).
+..def container ( s. StyleLike s => Str s -- Style )
+  [ "@container " swap concat ] dip atRule
+;
+
+'' Wraps a `StyleLike` in `@supports <condition>` (e.g. `"(display: grid)" S/grid S/supports`).
+..def supports ( s. StyleLike s => Str s -- Style )
+  [ "@supports " swap concat ] dip atRule
+;

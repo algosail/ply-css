@@ -2,12 +2,12 @@
 ''
 '' Import qualified as `.use "@plylang/css/Sel" .Sel ;` (kept separate from `@plylang/css` so
 '' words like `Sel/hover`, `Sel/disabled`, and `Sel/media` do not collide with `S/hover`).
-'' Apply a built `Selector` inside `[ ... ] S/css` via `S/when`.
+'' Apply a built `Selector` to any `StyleLike` via `S/when`.
 ''
 '' ### Bottom-up: child reacts to an ancestor, parent, or sibling (`group` / `peer`)
 ''
 '' Because atomic styles consist of many single-property classes, attach a `Marker` (`S/marker`)
-'' to the parent or sibling (via `S/mark`) and target it from children with `Sel/of`:
+'' to the parent or sibling (via `S/mark` or `T/styled`) and target it from children with `Sel/of`:
 ''
 '' ```ply
 '' .use "@plylang/css" .S ;
@@ -17,16 +17,14 @@
 '' .val checkPeer ( S/Marker ) "check" S/marker ;
 ''
 '' .val cardStyle ( S/Style )
-''   < cardGroup S/mark [ 1 S/rem S/padding ] S/css > S/merge
+''   < cardGroup S/mark 1 S/rem S/padding > S/merge
 '' ;
 ''
 '' .val arrowStyle ( S/Style )
-''   [ 0 S/opacity
-''     ' Emits `.m<card>:hover .a<op>{opacity:1}` and `.m<card>:hover .a<tr>{transform:translateX(4px)}`
-''     cardGroup Sel/of Sel/hover Sel/in [ 1 S/opacity 4 S/px S/translateX ] S/when
-''     ' Emits `.m<check>:checked ~ .a<col>{color:#7a4b1e}`
-''     checkPeer Sel/of Sel/checked Sel/peer [ "#7a4b1e" S/hex S/color ] S/when
-''   ] S/css
+''   < 0 S/opacity
+''     cardGroup Sel/of Sel/hover Sel/in < 1 S/opacity 4 S/px S/translateX > S/when
+''     checkPeer Sel/of Sel/checked Sel/peer "#7a4b1e" S/hex S/color S/when
+''   > S/merge
 '' ;
 '' ```
 ''
@@ -34,18 +32,16 @@
 ''
 '' ```ply
 '' .val formFieldStyle ( S/Style )
-''   [ ' Parent reacts when a child input is invalid: `&:has(.m<input>:invalid)`
-''     Sel/self inputMark Sel/of Sel/invalid Sel/has [ "#b91c1c" S/hex S/borderColor ] S/when
-''     ' Hover only when not disabled and on wide viewports
+''   < Sel/self inputMark Sel/of Sel/invalid Sel/has "#b91c1c" S/hex S/borderColor S/when
 ''     Sel/self "(min-width: 768px)" Sel/media [ Sel/disabled ] Sel/not Sel/hover
-''       [ "#fffdf8" S/hex S/background ] S/when
-''   ] S/css
+''       "#fffdf8" S/hex S/background S/when
+''   > S/merge
 '' ;
 '' ```
 
 .use "@plylang/prelude" concat append ;
-..use "Decl" Selector when ;
-.use "Sheet" Marker markerName ;
+..use "Style" Selector when ;
+.use "Style" Marker markerName ;
 
 .def appendSel ( Selector Str -- Selector ) over selector>> swap concat >>selector ;
 

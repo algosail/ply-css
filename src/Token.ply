@@ -16,26 +16,26 @@
 ''
 '' ' 2. Override tokens on a parent (including inside :hover or @media)
 '' .val cardStyle ( S/Style )
-''   [ cardPad 1.25 S/rem S/setLength
-''     [ cardInk "#7a4b1e" S/hex S/setColor
+''   < cardPad 1.25 S/rem S/setLength
+''     < cardInk "#7a4b1e" S/hex S/setColor
 ''       hintAlpha 1 S/setNum
-''     ] S/hover
-''   ] S/css
+''     > S/hover
+''   > S/merge
 '' ;
 ''
 '' ' 3. Read tokens in any descendant
 '' .val captionStyle ( S/Style )
-''   [ cardInk S/readColor S/color
+''   < cardInk S/readColor S/color
 ''     cardPad S/readLength S/paddingTop
 ''     hintAlpha S/opacityVar
-''   ] S/css
+''   > S/merge
 '' ;
 '' ```
 
 .use "@plylang/prelude" show ;
 .use "Value" Length LengthVar LengthVarDefault Color ColorVar ColorVarDefault ;
 .use "Format" varName varFallback colorText lengthText ;
-.use "Decl" Decl declare ;
+.use "Style" Style declare ;
 
 '' Typed CSS custom property token carrying a `Color` value and fallback.
 ..data ColorToken .name Str .fallback Color ;
@@ -69,29 +69,29 @@
 ..def readNum ( NumToken -- Str ) [ name>> varName ] [ fallback>> show ] bi varFallback ;
 
 '' Sets `opacity` from a `NumToken` (`opacity: var(--name, fallback)`).
-..def opacityVar ( Decl NumToken -- Decl ) readNum "opacity" swap declare ;
+..def opacityVar ( NumToken -- Style ) readNum "opacity" swap declare ;
 
 ' --------------------------------------------------------------------------------------------------
-' Writing typed tokens into a Decl
+' Writing typed tokens into a Style
 '' Emits a `Color` into a `ColorToken` (`--name: color`).
-..def setColor ( Decl ColorToken Color -- Decl ) [ name>> ] dip colorCustomProp ;
+..def setColor ( ColorToken Color -- Style ) [ name>> ] dip colorCustomProp ;
 
 '' Emits a `Length` into a `LengthToken` (`--name: length`).
-..def setLength ( Decl LengthToken Length -- Decl ) [ name>> ] dip lengthCustomProp ;
+..def setLength ( LengthToken Length -- Style ) [ name>> ] dip lengthCustomProp ;
 
 '' Emits a `Num` into a `NumToken` (`--name: num`).
-..def setNum ( Decl NumToken Num -- Decl ) [ name>> ] dip show customProp ;
+..def setNum ( NumToken Num -- Style ) [ name>> ] dip show customProp ;
 
 ' --------------------------------------------------------------------------------------------------
 ' Low-level CSS custom properties
 '' Emits a raw CSS custom property (`--name: value`, prepending `--` if absent).
-..def customProp ( Decl Str Str -- Decl ) [ varName ] dip declare ;
+..def customProp ( Str Str -- Style ) [ varName ] dip declare ;
 
 '' Emits a `Color` custom property (`--name: color`).
-..def colorCustomProp ( Decl Str Color -- Decl ) colorText customProp ;
+..def colorCustomProp ( Str Color -- Style ) colorText customProp ;
 
 '' Emits a `Length` custom property (`--name: length`).
-..def lengthCustomProp ( Decl Str Length -- Decl ) lengthText customProp ;
+..def lengthCustomProp ( Str Length -- Style ) lengthText customProp ;
 
 '' References an external `Color` custom property (`var(--name)`).
 ..def colorVar ( Str -- Color ) ColorVar ;

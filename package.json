@@ -1,7 +1,7 @@
 {
   "name": "@plylang/css",
-  "version": "3.3.0",
-  "description": "Typed atomic CSS-in-Ply with composable Style Monoid and deterministic priority sorting",
+  "version": "3.4.0",
+  "description": "Pure functional atomic CSS-in-Ply with a single composable Style Monoid",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -44,9 +44,9 @@
       "ply": "./dist/Css.d.ply",
       "import": "./dist/Css.js"
     },
-    "./Decl": {
-      "ply": "./dist/Decl.d.ply",
-      "import": "./dist/Decl.js"
+    "./Style": {
+      "ply": "./dist/Style.d.ply",
+      "import": "./dist/Style.js"
     },
     "./Sheet": {
       "ply": "./dist/Sheet.d.ply",
