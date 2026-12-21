@@ -1,4 +1,61 @@
-'' Global stylesheet registry for scoped class rules, markers, global rules, keyframes, and SSR style tag emission.
+'' Stylesheet registration (`Class`, `marker`, `keyframes`, `global`) and SSR style extraction.
+''
+'' ### `Style` vs `Class`
+''
+'' - `Style` (`@plylang/css/Style`) is a pure, composable recipe that registers nothing.
+'' - `Class` is a **registered CSS class** (`.c<hash>`) backed by the stylesheet registry and
+''   attached to HTML elements via `S/className` or `@plylang/kit`'s `classed`.
+''
+'' Use `S/css` to register a class directly from a quotation, or `S/toClass` to register a
+'' pre-composed `Style` value (`[ ... ] S/css` is equivalent to `[ ... ] S/style S/toClass`).
+''
+'' ### Build rule for `kit build`
+''
+'' At build time, `ply-kit` extracts static `.css` chunks by importing every compiled module and
+'' reading everything registered at module load time. In the browser, `@plylang/css/Sheet` only
+'' computes deterministic FNV-1a class names without injecting `<style>` tags.
+''
+'' Therefore, **always register `Class` values in top-level `.val` bindings** — never call `S/css`
+'' or `S/toClass` dynamically inside a render function:
+''
+'' ```ply
+'' .use "@plylang/prelude" concat ;
+'' .use "@plylang/css" .S ;
+''
+'' ' Share common declarations as a pure Style recipe
+'' .val tabBase ( S/Style ) [ 0.5 S/rem S/paddingX S/cursorPointer S/cursor ] S/style ;
+''
+'' ' Register each concrete variant as a top-level .val Class
+'' .val tabIdle ( S/Class ) tabBase S/toClass ;
+'' .val tabActive ( S/Class ) [ tabBase concat 700 S/fontWeight ] S/css ;
+''
+'' ' Choose between the registered Classes at render time
+'' .def tabClass ( Bool -- S/Class ) [ tabActive ] [ tabIdle ] if ;
+'' ```
+''
+'' ### Extending an existing `Class`, `@keyframes`, `global`, and `marker`
+''
+'' ```ply
+'' ' Extract Style from an existing Class to build a new .val Class
+'' .val activeCard ( S/Class )
+''   [ cardClass S/styleOf concat "#7a4b1e" S/hex S/borderColor ] S/css
+'' ;
+''
+'' ' Register @keyframes and attach the returned animation name
+'' .val fadeIn ( Str )
+''   [ "from" [ 0 S/opacity ] S/frame
+''     "to" [ 1 S/opacity ] S/frame
+''   ] S/keyframes
+'' ;
+''
+'' ' Register a global reset rule at module top level
+'' .val resetBody ( Unit )
+''   "body" [ S/zero S/margin S/fontAntialiased ] S/global
+'' ;
+''
+'' ' Declaration-free marker class (only needed when the target element has no Class of its own)
+'' .val detailsMarker ( S/Class ) "accordion" S/marker ;
+'' ```
 
 .use "@plylang/prelude" map fold append elem concat and not equal any intercalate ;
 .use "@plylang/strings" split contains trim replaceAll ;
@@ -8,7 +65,7 @@
 
 .foreign sourceFile ( -- Str ) ;
 
-'' A registered CSS class pairing its generated name with its style items.
+'' A registered CSS class pairing its deterministic hashed name (`.c...`) with its `Style` items.
 ..data Class .name Str .body Style ;
 
 .data Entry
@@ -20,7 +77,7 @@
 
 .foreign entriesToJson ( ( Array Entry ) -- Str ) ;
 
-'' One stop inside a @keyframes rule, pairing an offset label with its style items.
+'' One stop inside a `@keyframes` animation, pairing an offset label (`"from"`, `"50%"`, `"to"`) with its `Style`.
 ..data Keyframe .stop Str .body Style ;
 
 .data RuleBuilder .selector Str .decls Str .nested Str ;
@@ -109,42 +166,41 @@
   swap Class
 ;
 
-'' Registers a pure Style value as a hashed CSS class.
+'' Registers a pure `Style` value as a hashed CSS `Class`. Call in top-level `.val` bindings.
 ..def toClass ( Style -- Class ) registerClass ;
 
-'' Extracts the underlying pure Style value from a Class.
+'' Extracts the underlying pure `Style` recipe from a registered `Class` for further composition.
 ..def styleOf ( Class -- Style ) body>> ;
 
-'' Runs a style quotation on an empty style and registers a hashed CSS class.
-..def rule ( ( Style -- Style ) -- Class ) emptyStyle swap call registerClass ;
+'' Evaluates a style quotation and registers it as a hashed CSS `Class` (shorthand for `S/style S/toClass`).
+'' Call in top-level `.val` bindings so `kit build` extracts the rule into static CSS.
+..def css ( ( Style -- Style ) -- Class ) emptyStyle swap call registerClass ;
 
-'' Creates a unique, deterministic marker Class with no CSS declarations (for group / peer contexts).
+'' Creates a deterministic declaration-free marker `Class` (`.m<hash>`), emitting no `<style>` tag.
+'' Only needed when targeting an element with `Sel/of` that has no `Class` of its own (e.g. a bare `<details>` or `<input>`).
 ..def marker ( Str -- Class )
   "marker:" swap concat hashStr "m" swap concat
   emptyStyle Class
 ;
 
-'' Combines two classes into a new class (second class overrides first).
-..def mergeClasses ( Class Class -- Class ) [ body>> ] bia concat registerClass ;
-
-'' Returns the generated CSS class name.
+'' Returns the generated CSS class name string (e.g. `"c1a2b3c"` or `"m9x8y7z"`).
 ..def className ( Class -- Str ) name>> ;
 
-'' Adds one stop (offset + style quotation) to a keyframe list.
+'' Adds one stop (offset label + style quotation) to a `@keyframes` stop list.
 ..def frame ( ( Array Keyframe ) Str ( Style -- Style ) -- ( Array Keyframe ) )
   [ emptyStyle swap call ] call Keyframe append
 ;
 
 .def frameText ( Keyframe -- Str ) [ stop>> ] [ body>> ] bi renderAt ;
 
-'' Registers a @keyframes rule and returns its animation name.
+'' Registers a `@keyframes` animation in the global sheet and returns its hashed animation name (`"k..."`).
 ..def keyframes ( ( ( Array Keyframe ) -- ( Array Keyframe ) ) -- Str )
   [ <> ] dip call [ frameText ] map "" intercalate
   dup hashStr "k" swap concat
   swap over swap atKeyframes escapeClosingTag true storeEntry
 ;
 
-'' Registers a classless global CSS rule.
+'' Registers a classless global CSS rule for the given selector (e.g. `"body"` or `"html"`).
 ..def global ( Str ( Style -- Style ) -- Unit )
   [ emptyStyle swap call ] call renderAt escapeClosingTag
   dup hashStr "g" swap concat swap true storeEntry drop unit
@@ -180,7 +236,7 @@
   if
 ;
 
-'' Style tags for every registered class referenced in the markup text. Pure and stateless.
+'' Returns `<style data-css="...">` tags for every registered class referenced in the rendered HTML.
 ..def usedStyleTags ( Str -- Str )
   registry <> "" TagBuffer rot [ emitIfUsed ] cons fold html>>
 ;
@@ -217,8 +273,8 @@
   if
 ;
 
-'' Style tags for every class belonging to any module whose classes appear in the markup text.
-'' Matches production chunk granularity in dev mode so dynamic island states stay styled.
+'' Returns `<style data-css="...">` tags for every class belonging to any module whose classes appear
+'' in the rendered HTML. Matches production chunk granularity in dev mode so dynamic island states stay styled.
 ..def moduleStyleTags ( Str -- Str )
   dup matchedFiles
   [ registry <> "" TagBuffer ] dip2
@@ -232,11 +288,11 @@
   if
 ;
 
-'' Style tags for all keyframes and global rules. Pure and stateless.
+'' Returns `<style data-css="...">` tags for all registered `@keyframes` and `global` rules.
 ..def globalStyleTags ( -- Str ) registry <> "" TagBuffer [ emitIfGlobal ] fold html>> ;
 
-'' Serializes the registered styles as JSON for build chunking.
+'' Serializes all registered styles as JSON for `kit build` static CSS extraction.
 ..def stylesJson ( -- Str ) registry entriesToJson ;
 
-'' Clears all registered classes, keyframes, and global rules from the style registry.
+'' Clears all registered classes, keyframes, and global rules from the in-memory registry (useful in tests).
 ..def resetStyles ( -- Unit ) <> .registry = unit ;

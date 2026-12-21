@@ -1,0 +1,103 @@
+'' Typed CSS custom properties (tokens) for theming and parent-driven styling.
+''
+'' A token pairs a CSS custom property name (`--name`) with a typed fallback (`Color`, `Length`,
+'' or `Num`). Define tokens once in your theme, override them in any parent `Class`, `hover`, or
+'' `media` block, and read them inside child styles with full compile-time type safety.
+''
+'' ### Examples
+''
+'' ```ply
+'' .use "@plylang/css" .S ;
+''
+'' ' 1. Define tokens with defaults
+'' .val cardInk ( S/ColorToken ) "card-ink" "#1c1917" S/hex S/colorToken ;
+'' .val cardPad ( S/LengthToken ) "card-pad" 1 S/rem S/lengthToken ;
+'' .val hintAlpha ( S/NumToken ) "hint-alpha" 0.6 S/numToken ;
+''
+'' ' 2. Override tokens on a parent (including inside :hover or @media)
+'' .val cardClass ( S/Class )
+''   [ cardPad 1.25 S/rem S/setLength
+''     [ cardInk "#7a4b1e" S/hex S/setColor
+''       hintAlpha 1 S/setNum
+''     ] S/hover
+''   ] S/css
+'' ;
+''
+'' ' 3. Read tokens in any descendant
+'' .val captionClass ( S/Class )
+''   [ cardInk S/readColor S/color
+''     cardPad S/readLength S/paddingTop
+''     hintAlpha S/opacityVar
+''   ] S/css
+'' ;
+'' ```
+''
+'' Low-level untyped helpers (`customProp`, `colorVar`, `lengthVar`) are also provided for
+'' interoperating with externally defined CSS custom properties.
+
+.use "@plylang/prelude" show ;
+.use "Value" Length LengthVar LengthVarDefault Color ColorVar ColorVarDefault ;
+.use "Format" varName varFallback colorText lengthText ;
+.use "Style" Style declare ;
+
+'' Typed CSS custom property token carrying a `Color` value and fallback.
+..data ColorToken .name Str .fallback Color ;
+
+'' Typed CSS custom property token carrying a `Length` value and fallback.
+..data LengthToken .name Str .fallback Length ;
+
+'' Typed CSS custom property token carrying a numeric value and fallback.
+..data NumToken .name Str .fallback Num ;
+
+' --------------------------------------------------------------------------------------------------
+' Typed token constructors
+'' Creates a `ColorToken` from a variable name (with or without `--`) and fallback `Color`.
+..def colorToken ( Str Color -- ColorToken ) ColorToken ;
+
+'' Creates a `LengthToken` from a variable name (with or without `--`) and fallback `Length`.
+..def lengthToken ( Str Length -- LengthToken ) LengthToken ;
+
+'' Creates a `NumToken` from a variable name (with or without `--`) and fallback `Num`.
+..def numToken ( Str Num -- NumToken ) NumToken ;
+
+' --------------------------------------------------------------------------------------------------
+' Reading typed tokens
+'' Reads a `ColorToken` as a `Color` (`var(--name, fallback)`).
+..def readColor ( ColorToken -- Color ) [ name>> ] [ fallback>> ] bi ColorVarDefault ;
+
+'' Reads a `LengthToken` as a `Length` (`var(--name, fallback)`).
+..def readLength ( LengthToken -- Length ) [ name>> ] [ fallback>> ] bi LengthVarDefault ;
+
+'' Reads a `NumToken` as a CSS `var(--name, fallback)` string.
+..def readNum ( NumToken -- Str ) [ name>> varName ] [ fallback>> show ] bi varFallback ;
+
+'' Sets `opacity` from a `NumToken` (`opacity: var(--name, fallback)`).
+..def opacityVar ( Style NumToken -- Style ) readNum "opacity" swap declare ;
+
+' --------------------------------------------------------------------------------------------------
+' Writing typed tokens into a Style
+'' Emits a `Color` into a `ColorToken` (`--name: color`).
+..def setColor ( Style ColorToken Color -- Style ) [ name>> ] dip colorCustomProp ;
+
+'' Emits a `Length` into a `LengthToken` (`--name: length`).
+..def setLength ( Style LengthToken Length -- Style ) [ name>> ] dip lengthCustomProp ;
+
+'' Emits a `Num` into a `NumToken` (`--name: num`).
+..def setNum ( Style NumToken Num -- Style ) [ name>> ] dip show customProp ;
+
+' --------------------------------------------------------------------------------------------------
+' Low-level CSS custom properties
+'' Emits a raw CSS custom property (`--name: value`, prepending `--` if absent).
+..def customProp ( Style Str Str -- Style ) [ varName ] dip declare ;
+
+'' Emits a `Color` custom property (`--name: color`).
+..def colorCustomProp ( Style Str Color -- Style ) colorText customProp ;
+
+'' Emits a `Length` custom property (`--name: length`).
+..def lengthCustomProp ( Style Str Length -- Style ) lengthText customProp ;
+
+'' References an external `Color` custom property (`var(--name)`).
+..def colorVar ( Str -- Color ) ColorVar ;
+
+'' References an external `Length` custom property (`var(--name)`).
+..def lengthVar ( Str -- Length ) LengthVar ;

@@ -66,16 +66,12 @@ export function styleOf(cls) {
   return cls.body
 }
 
-export function rule(fn) {
+export function css(fn) {
   return registerClass(fn([]))
 }
 
 export function marker(label) {
   return Class("m" + hashStr("marker:" + label), [])
-}
-
-export function mergeClasses(a, b) {
-  return registerClass(a.body.concat(b.body))
 }
 
 export function className(cls) {

@@ -1,0 +1,211 @@
+'' Color, surfaces, borders, shadows, transforms, transitions, and interaction combinators.
+''
+'' Every word in this module is a pure `( Style ... -- Style )` transformer re-exported from
+'' `@plylang/css`.
+''
+'' ### Examples
+''
+'' ```ply
+'' .use "@plylang/css" .S ;
+''
+'' ' Interactive card surface with hover elevation and focus ring
+'' .val cardClass ( S/Class )
+''   [ "#fffdf8" S/hex S/background
+''     1 S/px S/solid "#e6e0d4" S/hex S/border
+''     0.5 S/rem S/borderRadius
+''     "transform 150ms ease, box-shadow 150ms ease" S/transition
+''     S/cursorPointer S/cursor
+''     [ < -2 S/px S/tTranslateY 1.01 S/tScale > S/transforms
+''       "0 6px 18px rgba(0,0,0,0.08)" S/boxShadow
+''     ] S/hover
+''     [ S/outlineNone 2 S/px S/solid "#7a4b1e" S/hex S/outline 2 S/px S/outlineOffset ] S/focusVisible
+''   ] S/css
+'' ;
+''
+'' ' SVG icon inheriting text color
+'' .val iconClass ( S/Class )
+''   [ S/currentColor S/stroke 1.5 S/px S/strokeWidth S/transparent S/fill S/pointerEventsNone ] S/css
+'' ;
+'' ```
+
+.use "@plylang/prelude" show concat ;
+.use "Value"
+  Length Color Angle Time BorderStyle Cursor ObjectFit BorderCollapse
+  Transform Translate TranslateX TranslateY Scale Rotate
+;
+.use "Format"
+  lengthText colorText timeText borderStyleText cursorText objectFitText borderCollapseText
+  transformText transformsText
+;
+.use "Style" Style declare ;
+
+.def lengthDecl ( Style Length Str -- Style ) [ lengthText ] dip swap declare ;
+
+.def joinSpace ( Str Str -- Str ) swap " " rot concat concat ;
+
+.def borderValue ( Length BorderStyle Color -- Str )
+  [ lengthText ] dip2 [ borderStyleText ] dip colorText joinSpace joinSpace
+;
+
+' --------------------------------------------------------------------------------------------------
+' Color, background, and SVG painting
+'' Sets foreground text `color`.
+..def color ( Style Color -- Style ) colorText "color" swap declare ;
+'' Sets `background` to a solid `Color`.
+..def background ( Style Color -- Style ) colorText "background" swap declare ;
+'' Sets `background: none`.
+..def backgroundNone ( Style -- Style ) "background" "none" declare ;
+'' Sets `background-image` (e.g. a CSS gradient or `url(...)`).
+..def backgroundImage ( Style Str -- Style ) "background-image" swap declare ;
+'' Sets `background-size` (e.g. `"cover"`, `"contain"`).
+..def backgroundSize ( Style Str -- Style ) "background-size" swap declare ;
+'' Sets `background-position` (e.g. `"center"`).
+..def backgroundPosition ( Style Str -- Style ) "background-position" swap declare ;
+'' Sets `background-repeat` (e.g. `"no-repeat"`).
+..def backgroundRepeat ( Style Str -- Style ) "background-repeat" swap declare ;
+'' Sets `accent-color` for native form controls (checkboxes, radios, range sliders).
+..def accentColor ( Style Color -- Style ) colorText "accent-color" swap declare ;
+'' Sets `caret-color` for text inputs.
+..def caretColor ( Style Color -- Style ) colorText "caret-color" swap declare ;
+'' Sets SVG `fill` color.
+..def fill ( Style Color -- Style ) colorText "fill" swap declare ;
+'' Sets SVG `stroke` color.
+..def stroke ( Style Color -- Style ) colorText "stroke" swap declare ;
+'' Sets SVG `stroke-width`.
+..def strokeWidth ( Style Length -- Style ) "stroke-width" lengthDecl ;
+
+' --------------------------------------------------------------------------------------------------
+' Borders, radius, outline, and tables
+'' Sets `border-radius` on all four corners.
+..def borderRadius ( Style Length -- Style ) "border-radius" lengthDecl ;
+'' Sets `border-top-left-radius`.
+..def borderTopLeftRadius ( Style Length -- Style ) "border-top-left-radius" lengthDecl ;
+'' Sets `border-top-right-radius`.
+..def borderTopRightRadius ( Style Length -- Style ) "border-top-right-radius" lengthDecl ;
+'' Sets `border-bottom-right-radius`.
+..def borderBottomRightRadius ( Style Length -- Style ) "border-bottom-right-radius" lengthDecl ;
+'' Sets `border-bottom-left-radius`.
+..def borderBottomLeftRadius ( Style Length -- Style ) "border-bottom-left-radius" lengthDecl ;
+
+'' Sets `border: <width> <style> <color>` on all four sides.
+..def border ( Style Length BorderStyle Color -- Style ) borderValue "border" swap declare ;
+'' Sets `border-top: <width> <style> <color>`.
+..def borderTop ( Style Length BorderStyle Color -- Style ) borderValue "border-top" swap declare ;
+'' Sets `border-right: <width> <style> <color>`.
+..def borderRight ( Style Length BorderStyle Color -- Style ) borderValue "border-right" swap declare ;
+'' Sets `border-bottom: <width> <style> <color>`.
+..def borderBottom ( Style Length BorderStyle Color -- Style ) borderValue "border-bottom" swap declare ;
+'' Sets `border-left: <width> <style> <color>`.
+..def borderLeft ( Style Length BorderStyle Color -- Style ) borderValue "border-left" swap declare ;
+'' Sets `border: 0`.
+..def borderNone ( Style -- Style ) "border" "0" declare ;
+'' Sets `border-top: none`.
+..def borderTopNone ( Style -- Style ) "border-top" "none" declare ;
+'' Sets `border-right: none`.
+..def borderRightNone ( Style -- Style ) "border-right" "none" declare ;
+'' Sets `border-bottom: none`.
+..def borderBottomNone ( Style -- Style ) "border-bottom" "none" declare ;
+'' Sets `border-left: none`.
+..def borderLeftNone ( Style -- Style ) "border-left" "none" declare ;
+'' Sets `border-color` on all four sides.
+..def borderColor ( Style Color -- Style ) colorText "border-color" swap declare ;
+'' Sets `border-top-color`.
+..def borderTopColor ( Style Color -- Style ) colorText "border-top-color" swap declare ;
+'' Sets `border-right-color`.
+..def borderRightColor ( Style Color -- Style ) colorText "border-right-color" swap declare ;
+'' Sets `border-bottom-color`.
+..def borderBottomColor ( Style Color -- Style ) colorText "border-bottom-color" swap declare ;
+'' Sets `border-left-color`.
+..def borderLeftColor ( Style Color -- Style ) colorText "border-left-color" swap declare ;
+'' Sets `border-collapse` (`S/collapse` or `S/separate`) for tables.
+..def borderCollapse ( Style BorderCollapse -- Style )
+  borderCollapseText "border-collapse" swap declare
+;
+'' Sets `border-spacing` for tables with `border-collapse: separate`.
+..def borderSpacing ( Style Length -- Style ) "border-spacing" lengthDecl ;
+
+'' Sets `outline: <width> <style> <color>`.
+..def outline ( Style Length BorderStyle Color -- Style ) borderValue "outline" swap declare ;
+'' Sets `outline-offset`.
+..def outlineOffset ( Style Length -- Style ) "outline-offset" lengthDecl ;
+'' Sets `outline: none`.
+..def outlineNone ( Style -- Style ) "outline" "none" declare ;
+'' Sets `list-style: none`.
+..def listNone ( Style -- Style ) "list-style" "none" declare ;
+
+' --------------------------------------------------------------------------------------------------
+' Surfaces, opacity, media fitting, and visibility
+'' Sets `box-shadow`.
+..def boxShadow ( Style Str -- Style ) "box-shadow" swap declare ;
+'' Sets `opacity` (`0` to `1`).
+..def opacity ( Style Num -- Style ) show "opacity" swap declare ;
+'' Sets `object-fit` for replaced media (`<img>`, `<video>`).
+..def objectFit ( Style ObjectFit -- Style ) objectFitText "object-fit" swap declare ;
+'' Sets `object-position` (e.g. `"center top"`).
+..def objectPosition ( Style Str -- Style ) "object-position" swap declare ;
+'' Sets `isolation: isolate` to create a new stacking context.
+..def isolationIsolate ( Style -- Style ) "isolation" "isolate" declare ;
+'' Sets `visibility: hidden`.
+..def visibilityHidden ( Style -- Style ) "visibility" "hidden" declare ;
+'' Sets `visibility: visible`.
+..def visibilityVisible ( Style -- Style ) "visibility" "visible" declare ;
+
+' --------------------------------------------------------------------------------------------------
+' Motion, transforms, and filters
+'' Sets `transition` shorthand (e.g. `"opacity 150ms ease"`).
+..def transition ( Style Str -- Style ) "transition" swap declare ;
+'' Sets `transition-duration` using a typed `Time` (`ms` or `sec`).
+..def transitionDuration ( Style Time -- Style ) timeText "transition-duration" swap declare ;
+'' Sets `animation` shorthand (pair with `S/keyframes`).
+..def animation ( Style Str -- Style ) "animation" swap declare ;
+'' Sets `transform` to a single typed `Transform` operation.
+..def transform ( Style Transform -- Style ) transformText "transform" swap declare ;
+'' Sets `transform` to multiple typed `Transform` operations in order (e.g. `< 4 S/px S/tTranslateX 1.1 S/tScale > S/transforms`).
+..def transforms ( Style ( Array Transform ) -- Style ) transformsText "transform" swap declare ;
+'' Shorthand for `transform: translate(x, y)`.
+..def translate ( Style Length Length -- Style ) Translate transform ;
+'' Shorthand for `transform: translateX(x)`.
+..def translateX ( Style Length -- Style ) TranslateX transform ;
+'' Shorthand for `transform: translateY(y)`.
+..def translateY ( Style Length -- Style ) TranslateY transform ;
+'' Shorthand for `transform: scale(n)`.
+..def scale ( Style Num -- Style ) Scale transform ;
+'' Shorthand for `transform: rotate(angle)`.
+..def rotate ( Style Angle -- Style ) Rotate transform ;
+'' Sets `transform-origin` (e.g. `"center"`, `"top left"`).
+..def transformOrigin ( Style Str -- Style ) "transform-origin" swap declare ;
+'' Sets `filter` (e.g. `"blur(4px)"`).
+..def filterCss ( Style Str -- Style ) "filter" swap declare ;
+'' Sets `backdrop-filter` (e.g. `"blur(8px)"`).
+..def backdropFilter ( Style Str -- Style ) "backdrop-filter" swap declare ;
+'' Sets `mix-blend-mode` (e.g. `"multiply"`).
+..def mixBlendMode ( Style Str -- Style ) "mix-blend-mode" swap declare ;
+'' Sets `will-change` hint (e.g. `"transform"`).
+..def willChange ( Style Str -- Style ) "will-change" swap declare ;
+
+' --------------------------------------------------------------------------------------------------
+' Interaction and generated content
+'' Sets `cursor` using a typed `Cursor` keyword.
+..def cursor ( Style Cursor -- Style ) cursorText "cursor" swap declare ;
+'' Sets `pointer-events: none`.
+..def pointerEventsNone ( Style -- Style ) "pointer-events" "none" declare ;
+'' Sets `pointer-events: auto`.
+..def pointerEventsAuto ( Style -- Style ) "pointer-events" "auto" declare ;
+'' Sets `user-select: none`.
+..def userSelectNone ( Style -- Style ) "user-select" "none" declare ;
+'' Sets `user-select: auto`.
+..def userSelectAuto ( Style -- Style ) "user-select" "auto" declare ;
+'' Sets `user-select: all`.
+..def userSelectAll ( Style -- Style ) "user-select" "all" declare ;
+'' Sets `appearance: none` (strips native browser chrome on form controls).
+..def appearanceNone ( Style -- Style ) "appearance" "none" declare ;
+'' Sets `resize: none`.
+..def resizeNone ( Style -- Style ) "resize" "none" declare ;
+'' Sets `resize: vertical`.
+..def resizeVertical ( Style -- Style ) "resize" "vertical" declare ;
+'' Sets `resize: both`.
+..def resizeBoth ( Style -- Style ) "resize" "both" declare ;
+'' Sets `touch-action` (e.g. `"manipulation"`, `"pan-x"`).
+..def touchAction ( Style Str -- Style ) "touch-action" swap declare ;
+'' Sets `content` for `::before` / `::after` pseudo-elements (include CSS quotes, e.g. `"\"\"" S/content`).
+..def content ( Style Str -- Style ) "content" swap declare ;

@@ -1,6 +1,6 @@
 {
   "name": "@plylang/css",
-  "version": "3.1.1",
+  "version": "3.2.0",
   "description": "Typed scoped CSS-in-Ply with atomic rule extraction",
   "license": "MIT",
   "repository": {
@@ -31,7 +31,6 @@
     "language": 3
   },
   "dependencies": {
-    "@plylang/maybe": "^3.0.0",
     "@plylang/prelude": "^3.0.0",
     "@plylang/strings": "^3.0.0"
   },
@@ -43,13 +42,37 @@
       "ply": "./dist/Css.d.ply",
       "import": "./dist/Css.js"
     },
-    "./Sel": {
-      "ply": "./dist/Sel.d.ply",
-      "import": "./dist/Sel.js"
+    "./Style": {
+      "ply": "./dist/Style.d.ply",
+      "import": "./dist/Style.js"
     },
     "./Sheet": {
       "ply": "./dist/Sheet.d.ply",
       "import": "./dist/Sheet.js"
+    },
+    "./Sel": {
+      "ply": "./dist/Sel.d.ply",
+      "import": "./dist/Sel.js"
+    },
+    "./Token": {
+      "ply": "./dist/Token.d.ply",
+      "import": "./dist/Token.js"
+    },
+    "./Value": {
+      "ply": "./dist/Value.d.ply",
+      "import": "./dist/Value.js"
+    },
+    "./Layout": {
+      "ply": "./dist/Layout.d.ply",
+      "import": "./dist/Layout.js"
+    },
+    "./Typography": {
+      "ply": "./dist/Typography.d.ply",
+      "import": "./dist/Typography.js"
+    },
+    "./Visual": {
+      "ply": "./dist/Visual.d.ply",
+      "import": "./dist/Visual.js"
     }
   }
 }

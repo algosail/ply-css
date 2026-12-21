@@ -1,0 +1,239 @@
+'' Internal CSS serialization helpers for typed values. Not part of the public API.
+
+.use "@plylang/prelude" show concat equal map intercalate ;
+.use "@plylang/strings" take ;
+.use "Value"
+  Length Px Rem Em Ch Pct Vh Vw Dvh Svh Lvh Vmin Vmax Fr Auto Zero FitContent MinContent MaxContent
+  Calc Clamp MinLen MaxLen LengthVar LengthVarDefault
+  Color Hex Transparent CurrentColor Rgb Rgba Hsl Hsla Oklch Oklcha ColorMix ColorVar ColorVarDefault
+  Angle Deg Turn Rad Time Ms Sec
+  Align AlignStart AlignCenter AlignEnd Stretch Baseline
+  Justify JustifyStart JustifyCenter JustifyEnd SpaceBetween SpaceAround SpaceEvenly
+  Decoration DecorationNone DecorationUnderline DecorationLineThrough DecorationOverline
+  Cursor CursorPointer CursorDefault CursorNotAllowed CursorText CursorGrab CursorGrabbing
+  CursorMove CursorWait CursorNone
+  BorderStyle Solid Dashed Dotted BorderStyleNone
+  TextTransform TtNone TtUppercase TtLowercase TtCapitalize
+  VerticalAlign VTop VMiddle VBottom VBaseline VSub VSuper
+  ObjectFit FitCover FitContain FitFill FitNone FitScaleDown
+  Overflow OvVisible OvHidden OvClip OvScroll OvAuto
+  BorderCollapse Collapse Separate
+  Transform Translate TranslateX TranslateY Scale ScaleXY Rotate SkewX SkewY
+;
+
+'' Normalizes a CSS custom property name, prepending `--` if absent.
+..def varName ( Str -- Str )
+  dup 2 take "--" equal
+  [ ]
+  [ "--" swap concat ]
+  if
+;
+
+..def varRef ( Str -- Str ) varName "var(" swap concat ")" concat ;
+
+..def varFallback ( Str Str -- Str )
+  [ varName "var(" swap concat ", " concat ] dip concat ")" concat
+;
+
+.def fn2 ( Str Str Str -- Str )
+  [ [ "(" concat ] dip concat ", " concat ] dip concat ")" concat
+;
+
+.def pairFnLen ( Str Length Length -- Str )
+  [ lengthText ] dip lengthText fn2
+;
+
+..def lengthText ( Length -- Str )
+  Px -> Px>> show "px" concat,
+  Rem -> Rem>> show "rem" concat,
+  Em -> Em>> show "em" concat,
+  Ch -> Ch>> show "ch" concat,
+  Pct -> Pct>> show "%" concat,
+  Vh -> Vh>> show "vh" concat,
+  Vw -> Vw>> show "vw" concat,
+  Dvh -> Dvh>> show "dvh" concat,
+  Svh -> Svh>> show "svh" concat,
+  Lvh -> Lvh>> show "lvh" concat,
+  Vmin -> Vmin>> show "vmin" concat,
+  Vmax -> Vmax>> show "vmax" concat,
+  Fr -> Fr>> show "fr" concat,
+  Auto -> drop "auto",
+  Zero -> drop "0",
+  FitContent -> drop "fit-content",
+  MinContent -> drop "min-content",
+  MaxContent -> drop "max-content",
+  Calc -> Calc>> "calc(" swap concat ")" concat,
+  Clamp -> Clamp>> [ lengthText ] dip2 [ lengthText ] dip lengthText
+    [ "clamp(" swap concat ", " concat ] dip2 [ ", " concat ] dip concat concat ")" concat,
+  MinLen -> MinLen>> [ "min" ] dip2 pairFnLen,
+  MaxLen -> MaxLen>> [ "max" ] dip2 pairFnLen,
+  LengthVar -> LengthVar>> varRef,
+  LengthVarDefault -> LengthVarDefault>> lengthText varFallback
+;
+
+.def rgbText ( Num Num Num -- Str )
+  [ show ] dip2 [ show ] dip show
+  [ "rgb(" swap concat ", " concat ] dip2
+  [ ", " concat ] dip
+  concat concat ")" concat
+;
+
+.def rgbaText ( Num Num Num Num -- Str )
+  [ show ] dip3 [ show ] dip2 [ show ] dip show
+  [ [ "rgba(" swap concat ", " concat ] dip2 [ ", " concat ] dip concat concat ", " concat ] dip
+  concat ")" concat
+;
+
+.def hslText ( Num Num Num -- Str )
+  [ show ] dip2 [ show "%" concat ] dip show "%" concat
+  [ "hsl(" swap concat ", " concat ] dip2
+  [ ", " concat ] dip
+  concat concat ")" concat
+;
+
+.def hslaText ( Num Num Num Num -- Str )
+  [ show ] dip3 [ show "%" concat ] dip2 [ show "%" concat ] dip show
+  [ [ "hsla(" swap concat ", " concat ] dip2 [ ", " concat ] dip concat concat ", " concat ] dip
+  concat ")" concat
+;
+
+.def oklchText ( Num Num Num -- Str )
+  [ show ] dip2 [ show ] dip show
+  [ "oklch(" swap concat " " concat ] dip2
+  [ " " concat ] dip
+  concat concat ")" concat
+;
+
+.def oklchaText ( Num Num Num Num -- Str )
+  [ show ] dip3 [ show ] dip2 [ show ] dip show
+  [ [ "oklch(" swap concat " " concat ] dip2 [ " " concat ] dip concat concat " / " concat ] dip
+  concat ")" concat
+;
+
+.def colorMixText ( Str Color Num Color -- Str )
+  [ colorText ] dip2 [ show "%" concat ] dip colorText
+  [ [ "color-mix(in " swap concat ", " concat ] dip concat " " concat ] dip2
+  [ concat ", " concat ] dip
+  concat ")" concat
+;
+
+..def colorText ( Color -- Str )
+  Hex -> Hex>>,
+  Transparent -> drop "transparent",
+  CurrentColor -> drop "currentColor",
+  Rgb -> Rgb>> rgbText,
+  Rgba -> Rgba>> rgbaText,
+  Hsl -> Hsl>> hslText,
+  Hsla -> Hsla>> hslaText,
+  Oklch -> Oklch>> oklchText,
+  Oklcha -> Oklcha>> oklchaText,
+  ColorMix -> ColorMix>> colorMixText,
+  ColorVar -> ColorVar>> varRef,
+  ColorVarDefault -> ColorVarDefault>> colorText varFallback
+;
+
+..def angleText ( Angle -- Str )
+  Deg -> Deg>> show "deg" concat,
+  Turn -> Turn>> show "turn" concat,
+  Rad -> Rad>> show "rad" concat
+;
+
+..def timeText ( Time -- Str )
+  Ms -> Ms>> show "ms" concat,
+  Sec -> Sec>> show "s" concat
+;
+
+..def borderStyleText ( BorderStyle -- Str )
+  Solid -> drop "solid",
+  Dashed -> drop "dashed",
+  Dotted -> drop "dotted",
+  BorderStyleNone -> drop "none"
+;
+
+..def alignText ( Align -- Str )
+  AlignStart -> drop "flex-start",
+  AlignCenter -> drop "center",
+  AlignEnd -> drop "flex-end",
+  Stretch -> drop "stretch",
+  Baseline -> drop "baseline"
+;
+
+..def justifyText ( Justify -- Str )
+  JustifyStart -> drop "flex-start",
+  JustifyCenter -> drop "center",
+  JustifyEnd -> drop "flex-end",
+  SpaceBetween -> drop "space-between",
+  SpaceAround -> drop "space-around",
+  SpaceEvenly -> drop "space-evenly"
+;
+
+..def decorationText ( Decoration -- Str )
+  DecorationNone -> drop "none",
+  DecorationUnderline -> drop "underline",
+  DecorationLineThrough -> drop "line-through",
+  DecorationOverline -> drop "overline"
+;
+
+..def cursorText ( Cursor -- Str )
+  CursorPointer -> drop "pointer",
+  CursorDefault -> drop "default",
+  CursorNotAllowed -> drop "not-allowed",
+  CursorText -> drop "text",
+  CursorGrab -> drop "grab",
+  CursorGrabbing -> drop "grabbing",
+  CursorMove -> drop "move",
+  CursorWait -> drop "wait",
+  CursorNone -> drop "none"
+;
+
+..def textTransformText ( TextTransform -- Str )
+  TtNone -> drop "none",
+  TtUppercase -> drop "uppercase",
+  TtLowercase -> drop "lowercase",
+  TtCapitalize -> drop "capitalize"
+;
+
+..def verticalAlignText ( VerticalAlign -- Str )
+  VTop -> drop "top",
+  VMiddle -> drop "middle",
+  VBottom -> drop "bottom",
+  VBaseline -> drop "baseline",
+  VSub -> drop "sub",
+  VSuper -> drop "super"
+;
+
+..def objectFitText ( ObjectFit -- Str )
+  FitCover -> drop "cover",
+  FitContain -> drop "contain",
+  FitFill -> drop "fill",
+  FitNone -> drop "none",
+  FitScaleDown -> drop "scale-down"
+;
+
+..def overflowText ( Overflow -- Str )
+  OvVisible -> drop "visible",
+  OvHidden -> drop "hidden",
+  OvClip -> drop "clip",
+  OvScroll -> drop "scroll",
+  OvAuto -> drop "auto"
+;
+
+..def borderCollapseText ( BorderCollapse -- Str )
+  Collapse -> drop "collapse",
+  Separate -> drop "separate"
+;
+
+..def transformText ( Transform -- Str )
+  Translate -> Translate>> [ "translate" ] dip2 pairFnLen,
+  TranslateX -> TranslateX>> lengthText "translateX(" swap concat ")" concat,
+  TranslateY -> TranslateY>> lengthText "translateY(" swap concat ")" concat,
+  Scale -> Scale>> show "scale(" swap concat ")" concat,
+  ScaleXY -> ScaleXY>> [ show ] dip show [ "scale(" swap concat ", " concat ] dip concat ")" concat,
+  Rotate -> Rotate>> angleText "rotate(" swap concat ")" concat,
+  SkewX -> SkewX>> angleText "skewX(" swap concat ")" concat,
+  SkewY -> SkewY>> angleText "skewY(" swap concat ")" concat
+;
+
+..def transformsText ( ( Array Transform ) -- Str )
+  [ transformText ] map " " intercalate
+;

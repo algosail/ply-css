@@ -1,118 +1,185 @@
-'' Concatenative CSS selector and @-rule context algebra (`Ctx`).
-'' Import qualified as `.use "@plylang/css/Sel" .Sel ;` and apply via `S/when` or `S/whenVal`.
+'' Concatenative CSS `Selector` algebra for relational, pseudo-class, and `@`-rule contexts.
+''
+'' Import qualified as `.use "@plylang/css/Sel" .Sel ;` (kept separate from `@plylang/css` so
+'' words like `Sel/hover`, `Sel/disabled`, and `Sel/media` do not collide with `S/hover`).
+'' Apply a built `Selector` to a `Style` via `S/when` (quotation) or `S/whenStyle` (pure `Style`).
+''
+'' ### Bottom-up: child reacts to an ancestor, parent, or sibling
+''
+'' `Sel/of` accepts **any registered `Class`** — you can point straight at an existing `cardClass`:
+''
+'' ```ply
+'' .use "@plylang/css" .S ;
+'' .use "@plylang/css/Sel" .Sel ;
+''
+'' .val cardClass ( S/Class )
+''   [ 1 S/rem S/padding 1 S/px S/solid "#e6e0d4" S/hex S/border ] S/css
+'' ;
+''
+'' .val arrowClass ( S/Class )
+''   [ 0 S/opacity
+''     ' Emits `.c<card>:hover .c<arrow>{opacity:1;transform:translateX(4px)}`
+''     cardClass Sel/of Sel/hover Sel/in [ 1 S/opacity 4 S/px S/translateX ] S/when
+''   ] S/css
+'' ;
+'' ```
+''
+'' If the target element has no `Class` of its own (e.g. a bare `<details>` or `<input>`), create
+'' a declaration-free marker with `S/marker`:
+''
+'' ```ply
+'' .val checkPeer ( S/Class ) "check" S/marker ;
+'' .val labelClass ( S/Class )
+''   [ checkPeer Sel/of Sel/checked Sel/peer [ "#7a4b1e" S/hex S/color ] S/when ] S/css
+'' ;
+'' ```
+''
+'' ### Top-down, `:has(...)`, `:not(...)`, and combined `@media`
+''
+'' ```ply
+'' .val formFieldClass ( S/Class )
+''   [ ' Parent reacts when a child input is invalid: `&:has(.c<input>:invalid)`
+''     Sel/self inputClass Sel/of Sel/invalid Sel/has [ "#b91c1c" S/hex S/borderColor ] S/when
+''     ' Hover only when not disabled and on wide viewports
+''     Sel/self "(min-width: 768px)" Sel/media [ Sel/disabled ] Sel/not Sel/hover
+''       [ "#fffdf8" S/hex S/background ] S/when
+''   ] S/css
+'' ;
+'' ```
 
 .use "@plylang/prelude" concat append ;
-..use "Style" Ctx when whenVal ;
+..use "Style" Selector when whenStyle ;
 .use "Sheet" Class className ;
 
-.def appendSel ( Ctx Str -- Ctx ) over selector>> swap concat >>selector ;
+.def appendSel ( Selector Str -- Selector ) over selector>> swap concat >>selector ;
 
-.def pushAt ( Ctx Str -- Ctx ) over atRules>> swap append >>atRules ;
+.def pushAt ( Selector Str -- Selector ) over atRules>> swap append >>atRules ;
 
-.def combineCtx ( Ctx Ctx Str -- Ctx )
+.def combineSel ( Selector Selector Str -- Selector )
   [ over selector>> ] dip concat
   over selector>> concat
   [ [ atRules>> ] [ atRules>> ] bis concat ] dip
-  swap Ctx
+  swap Selector
 ;
 
 ' --------------------------------------------------------------------------------------------------
 ' Origins
 '' Current element selector (`&`).
-..def self ( -- Ctx ) "&" <> Ctx ;
+..def self ( -- Selector ) "&" <> Selector ;
 
-'' Selector targeting a registered Class (`.c...`).
-..def of ( Class -- Ctx ) className "." swap concat <> Ctx ;
+'' Selector targeting any registered `Class` or `marker` (`.c...` / `.m...`).
+..def of ( Class -- Selector ) className "." swap concat <> Selector ;
 
 '' Selector targeting an HTML tag or raw selector fragment (e.g. `"a"`, `"input"`).
-..def tag ( Str -- Ctx ) <> Ctx ;
+..def tag ( Str -- Selector ) <> Selector ;
 
 ' --------------------------------------------------------------------------------------------------
-' Pseudo-classes and pseudo-elements (Ctx -- Ctx)
-..def hover ( Ctx -- Ctx ) ":hover" appendSel ;
-..def focus ( Ctx -- Ctx ) ":focus" appendSel ;
-..def focusVisible ( Ctx -- Ctx ) ":focus-visible" appendSel ;
-..def focusWithin ( Ctx -- Ctx ) ":focus-within" appendSel ;
-..def active ( Ctx -- Ctx ) ":active" appendSel ;
-..def checked ( Ctx -- Ctx ) ":checked" appendSel ;
-..def disabled ( Ctx -- Ctx ) ":disabled" appendSel ;
-..def open ( Ctx -- Ctx ) "[open]" appendSel ;
-..def empty ( Ctx -- Ctx ) ":empty" appendSel ;
-..def valid ( Ctx -- Ctx ) ":valid" appendSel ;
-..def invalid ( Ctx -- Ctx ) ":invalid" appendSel ;
-..def readOnly ( Ctx -- Ctx ) ":read-only" appendSel ;
-..def placeholderShown ( Ctx -- Ctx ) ":placeholder-shown" appendSel ;
-..def firstChild ( Ctx -- Ctx ) ":first-child" appendSel ;
-..def lastChild ( Ctx -- Ctx ) ":last-child" appendSel ;
-..def nthChild ( Ctx Str -- Ctx ) ":nth-child(" swap concat ")" concat appendSel ;
+' Pseudo-classes and pseudo-elements (Selector -- Selector)
+'' Appends `:hover`.
+..def hover ( Selector -- Selector ) ":hover" appendSel ;
+'' Appends `:focus`.
+..def focus ( Selector -- Selector ) ":focus" appendSel ;
+'' Appends `:focus-visible`.
+..def focusVisible ( Selector -- Selector ) ":focus-visible" appendSel ;
+'' Appends `:focus-within`.
+..def focusWithin ( Selector -- Selector ) ":focus-within" appendSel ;
+'' Appends `:active`.
+..def active ( Selector -- Selector ) ":active" appendSel ;
+'' Appends `:checked`.
+..def checked ( Selector -- Selector ) ":checked" appendSel ;
+'' Appends `:disabled`.
+..def disabled ( Selector -- Selector ) ":disabled" appendSel ;
+'' Appends `[open]` (e.g. for `<details>` or `<dialog>`).
+..def open ( Selector -- Selector ) "[open]" appendSel ;
+'' Appends `:empty`.
+..def empty ( Selector -- Selector ) ":empty" appendSel ;
+'' Appends `:valid`.
+..def valid ( Selector -- Selector ) ":valid" appendSel ;
+'' Appends `:invalid`.
+..def invalid ( Selector -- Selector ) ":invalid" appendSel ;
+'' Appends `:read-only`.
+..def readOnly ( Selector -- Selector ) ":read-only" appendSel ;
+'' Appends `:placeholder-shown`.
+..def placeholderShown ( Selector -- Selector ) ":placeholder-shown" appendSel ;
+'' Appends `:first-child`.
+..def firstChild ( Selector -- Selector ) ":first-child" appendSel ;
+'' Appends `:last-child`.
+..def lastChild ( Selector -- Selector ) ":last-child" appendSel ;
+'' Appends `:nth-child(<expr>)` (e.g. `"2n"`, `"odd"`).
+..def nthChild ( Selector Str -- Selector ) ":nth-child(" swap concat ")" concat appendSel ;
 
-..def before ( Ctx -- Ctx ) "::before" appendSel ;
-..def after ( Ctx -- Ctx ) "::after" appendSel ;
-..def placeholder ( Ctx -- Ctx ) "::placeholder" appendSel ;
-..def selection ( Ctx -- Ctx ) "::selection" appendSel ;
-..def marker ( Ctx -- Ctx ) "::marker" appendSel ;
+'' Appends `::before`.
+..def before ( Selector -- Selector ) "::before" appendSel ;
+'' Appends `::after`.
+..def after ( Selector -- Selector ) "::after" appendSel ;
+'' Appends `::placeholder`.
+..def placeholder ( Selector -- Selector ) "::placeholder" appendSel ;
+'' Appends `::selection`.
+..def selection ( Selector -- Selector ) "::selection" appendSel ;
+'' Appends `::marker`.
+..def marker ( Selector -- Selector ) "::marker" appendSel ;
 
-'' Attribute presence selector (`[name]`).
-..def attr ( Ctx Str -- Ctx ) "[" swap concat "]" concat appendSel ;
+'' Appends attribute presence selector (`[<name>]`).
+..def attr ( Selector Str -- Selector ) "[" swap concat "]" concat appendSel ;
 
-'' Attribute value selector (`[name="value"]`).
-..def attrEq ( Ctx Str Str -- Ctx )
+'' Appends attribute equality selector (`[<name>="<value>"]`).
+..def attrEq ( Selector Str Str -- Selector )
   [ "[" swap concat "=\"" concat ] dip concat "\"]" concat appendSel
 ;
 
 ' --------------------------------------------------------------------------------------------------
 ' Relational combinators: bottom-up (child reacts to ancestor / parent / sibling)
-'' Descendant of context (`P &`, e.g. `card Sel/of Sel/hover Sel/in`).
-..def in ( Ctx -- Ctx ) " &" appendSel ;
+'' Descendant of context (`P &`, e.g. `cardClass Sel/of Sel/hover Sel/in`).
+..def in ( Selector -- Selector ) " &" appendSel ;
 
-'' Direct child of context (`P > &`, e.g. `details Sel/of Sel/open Sel/direct`).
-..def direct ( Ctx -- Ctx ) " > &" appendSel ;
+'' Direct child of context (`P > &`, e.g. `detailsMarker Sel/of Sel/open Sel/direct`).
+..def direct ( Selector -- Selector ) " > &" appendSel ;
 
-'' General sibling after context (`P ~ &`, e.g. `check Sel/of Sel/checked Sel/peer`).
-..def peer ( Ctx -- Ctx ) " ~ &" appendSel ;
+'' General sibling after context (`P ~ &`, e.g. `checkPeer Sel/of Sel/checked Sel/peer`).
+..def peer ( Selector -- Selector ) " ~ &" appendSel ;
 
 '' Adjacent sibling immediately after context (`P + &`).
-..def next ( Ctx -- Ctx ) " + &" appendSel ;
+..def next ( Selector -- Selector ) " + &" appendSel ;
 
 ' --------------------------------------------------------------------------------------------------
 ' Relational combinators: top-down (parent targets descendant / child / sibling)
-'' Descendant target (`A B`, e.g. `Sel/self Sel/hover arrow Sel/of Sel/to`).
-..def to ( Ctx Ctx -- Ctx ) " " combineCtx ;
+'' Descendant target (`A B`, e.g. `Sel/self Sel/hover arrowClass Sel/of Sel/to`).
+..def to ( Selector Selector -- Selector ) " " combineSel ;
 
 '' Direct child target (`A > B`).
-..def toDirect ( Ctx Ctx -- Ctx ) " > " combineCtx ;
+..def toDirect ( Selector Selector -- Selector ) " > " combineSel ;
 
 '' General sibling target (`A ~ B`).
-..def toPeer ( Ctx Ctx -- Ctx ) " ~ " combineCtx ;
+..def toPeer ( Selector Selector -- Selector ) " ~ " combineSel ;
 
 '' Adjacent sibling target (`A + B`).
-..def toNext ( Ctx Ctx -- Ctx ) " + " combineCtx ;
+..def toNext ( Selector Selector -- Selector ) " + " combineSel ;
 
 '' Selector list (`A, B`).
-..def orSel ( Ctx Ctx -- Ctx ) ", " combineCtx ;
+..def orSel ( Selector Selector -- Selector ) ", " combineSel ;
 
 ' --------------------------------------------------------------------------------------------------
 ' Functional pseudo-classes (:not, :has)
 '' Negation (`A:not(...)`, e.g. `Sel/self [ Sel/disabled ] Sel/not`).
-..def not ( Ctx ( Ctx -- Ctx ) -- Ctx )
-  "" <> Ctx swap call
+..def not ( Selector ( Selector -- Selector ) -- Selector )
+  "" <> Selector swap call
   selector>> ":not(" swap concat ")" concat appendSel
 ;
 
-'' Relational `:has(...)` (`A:has(B)`, e.g. `Sel/self input Sel/of Sel/invalid Sel/has`).
-..def has ( Ctx Ctx -- Ctx )
+'' Relational `:has(...)` (`A:has(B)`, e.g. `Sel/self inputClass Sel/of Sel/invalid Sel/has`).
+..def has ( Selector Selector -- Selector )
   [ selector>> ":has(" swap concat ")" concat ] [ atRules>> ] bi
   [ over selector>> swap concat >>selector ] dip
   [ dup atRules>> ] dip concat >>atRules
 ;
 
 ' --------------------------------------------------------------------------------------------------
-' @-rule wrappers (Ctx Str -- Ctx)
-'' Attaches a `@media` query to the context.
-..def media ( Ctx Str -- Ctx ) "@media " swap concat pushAt ;
+' @-rule wrappers (Selector Str -- Selector)
+'' Wraps the selector in `@media <query>`.
+..def media ( Selector Str -- Selector ) "@media " swap concat pushAt ;
 
-'' Attaches a `@container` query to the context.
-..def container ( Ctx Str -- Ctx ) "@container " swap concat pushAt ;
+'' Wraps the selector in `@container <query>`.
+..def container ( Selector Str -- Selector ) "@container " swap concat pushAt ;
 
-'' Attaches a `@supports` condition to the context.
-..def supports ( Ctx Str -- Ctx ) "@supports " swap concat pushAt ;
+'' Wraps the selector in `@supports <condition>`.
+..def supports ( Selector Str -- Selector ) "@supports " swap concat pushAt ;
