@@ -1,6 +1,6 @@
 {
   "name": "@plylang/css",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "description": "Pure functional atomic CSS-in-Ply with a single composable Style Monoid",
   "license": "MIT",
   "repository": {
@@ -20,7 +20,7 @@
   ],
   "scripts": {
     "build": "plylang build --exports",
-    "test": "plylang test",
+    "test": "plylang test && node --test test/*.test.mjs",
     "doc": "plylang docs --out README.md"
   },
   "ply": {
@@ -37,7 +37,7 @@
     "@plylang/strings": "^3.0.0"
   },
   "devDependencies": {
-    "@plylang/plylang": "^3.0.0"
+    "@plylang/plylang": "^3.0.1"
   },
   "exports": {
     ".": {

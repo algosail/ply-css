@@ -31,7 +31,7 @@
   Style StyleItem Prop Nest AtRule GlobalRule KeyframeRule MarkClass
   Keyframe Keyframes Marker StyleLike toStyle declare
 ;
-.use "Order" evictedChildren computePriority ;
+.use "Order" evictedChildren computePriority layerOrderHeader layerForPriority ;
 
 .foreign hashStr ( Str -- Str ) ;
 .foreign isBrowser ( -- Bool ) ;
@@ -361,13 +361,38 @@
 ;
 
 ' --------------------------------------------------------------------------------------------------
-' Sorted CSS output and adjacent @-rule grouping (pure Ply)
-.data EmitState .openAt Str .out Str ;
+' Sorted CSS output with @layer blocks and adjacent @-rule grouping (pure Ply)
+.data EmitState
+  .openLayer Str
+  .openAt Str
+  .out Str
+  .hasLayered Bool
+;
 
 .def closeOpenAt ( EmitState -- EmitState )
   dup openAt>> "" equal
   [ ]
   [ dup out>> "}" concat >>out "" >>openAt ]
+  if
+;
+
+.def closeOpenLayer ( EmitState -- EmitState )
+  closeOpenAt
+  dup openLayer>> "" equal
+  [ ]
+  [ dup out>> "}" concat >>out "" >>openLayer ]
+  if
+;
+
+.def switchLayer ( EmitState Str -- EmitState )
+  over openLayer>> over equal
+  [ drop ]
+  [ [ closeOpenLayer ] dip
+    dup "" equal
+    [ drop ]
+    [ dup [ over out>> "@layer " concat swap concat "{" concat >>out ] dip
+      >>openLayer true >>hasLayered ]
+    if ]
   if
 ;
 
@@ -383,8 +408,8 @@
 ;
 
 .def emitEntry ( EmitState RuleEntry -- EmitState )
-  [ atHeader>> ] [ body>> ] bi
-  [ switchAt ] dip
+  [ priority>> layerForPriority ] [ atHeader>> ] [ body>> ] tri
+  [ [ switchLayer ] dip switchAt ] dip
   over out>> swap concat >>out
 ;
 
@@ -396,10 +421,18 @@
   if
 ;
 
+.def finishEmit ( EmitState -- Str )
+  closeOpenLayer
+  dup hasLayered>>
+  [ out>> layerOrderHeader swap concat ]
+  [ out>> ]
+  if
+;
+
 .def renderFromMap ( ( Map SortKey RuleEntry ) ( RuleEntry -- Bool ) -- Str )
   [ stepEmit ] cons
-  "" "" EmitState swap foldWithKey
-  closeOpenAt out>>
+  "" "" "" false EmitState swap foldWithKey
+  finishEmit
 ;
 
 .def renderMatching ( ( RuleEntry -- Bool ) -- Str )

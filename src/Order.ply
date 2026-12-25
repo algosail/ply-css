@@ -208,3 +208,62 @@
   [ selectorSubPriority swap 0 [ headerPriority max ] fold add ] dip
   add
 ;
+
+' --------------------------------------------------------------------------------------------------
+' CSS cascade layers (keeps shorthand/longhand, pseudo, and @media order deterministic across SSR + runtime <style> tags)
+'' Layer order header emitted once per stylesheet so runtime island styles never override higher-priority SSR rules.
+..val layerOrderHeader ( Str )
+  "@layer g,b0,b1,b2,ps,at,h,f,fw,fv,ac,d,r,sup,cnt,m;"
+;
+
+.def baseLayer ( Num -- Str )
+  100 -> drop "b0",
+  101 -> drop "b1",
+  _ -> drop "b2"
+;
+
+.def pseudoLayer ( Num -- Str )
+  dup 420 lt
+  [ drop "h" ]
+  [ dup 425 lt
+    [ drop "f" ]
+    [ dup 430 lt
+      [ drop "fw" ]
+      [ dup 440 lt
+        [ drop "fv" ]
+        [ 450 lt [ "ac" ] [ "d" ] if ]
+        if ]
+      if ]
+    if ]
+  if
+;
+
+.def atLayer ( Num -- Str )
+  dup 200000 lt
+  [ drop "sup" ]
+  [ 300000 lt [ "cnt" ] [ "m" ] if ]
+  if
+;
+
+'' Maps a rule priority to its monotonic CSS `@layer` name (empty string for unlayered `@keyframes`).
+..def layerForPriority ( Num -- Str )
+  dup 0 lte
+  [ drop "" ]
+  [ dup 100 lt
+    [ drop "g" ]
+    [ dup 200 lt
+      [ baseLayer ]
+      [ dup 300 lt
+        [ drop "ps" ]
+        [ dup 400 lt
+          [ drop "at" ]
+          [ dup 500 lt
+            [ pseudoLayer ]
+            [ dup 100000 lt [ drop "r" ] [ atLayer ] if ]
+            if ]
+          if ]
+        if ]
+      if ]
+    if ]
+  if
+;

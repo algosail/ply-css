@@ -112,8 +112,11 @@
     "body" scrollSmooth global
   > applyStyle drop
   allStyleText dup
-  < ":hover{color:#7a4b1e}" "body{scroll-behavior:smooth}" > pieces
-  swap "}" split size 3 equal and
+  < "@layer g,b0,b1,b2,ps,at,h,f,fw,fv,ac,d,r,sup,cnt,m;"
+    "@layer g{body{scroll-behavior:smooth}}"
+    "@layer h{"
+    ":hover{color:#7a4b1e}}" > pieces
+  swap "@layer b0" contains not and
   and
 ;
 
@@ -424,4 +427,26 @@
     "[state=\"open\"]{opacity:1}"
     "scroll-snap-type:x mandatory}"
   > pieces
+;
+
+.test "layersIsolateShorthandLonghandFocusAndMedia" < true >
+  resetStyles drop
+  < borderNone
+    1 px solid hairline borderLeft
+    < outlineNone 1 px solid linkInk borderLeft > focus
+    "(max-width: 720px)" 2 px solid linkInk borderLeft media
+  > merge sheetOf
+  dup <
+    "@layer g,b0,b1,b2,ps,at,h,f,fw,fv,ac,d,r,sup,cnt,m;"
+    "@layer b0{"
+    "border:0}"
+    "@layer b1{"
+    "border-left:1px solid #e6e0d4}"
+    "@layer f{"
+    ":focus{border-left:1px solid #7a4b1e}"
+    "@layer m{@media (max-width: 720px){"
+  > pieces
+  over "@layer b0{" "@layer b1{" appearsBefore and
+  over "@layer b1{" "@layer f{" appearsBefore and
+  swap "@layer f{" "@layer m{" appearsBefore and
 ;
